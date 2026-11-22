@@ -1,11 +1,21 @@
 # RapidQuery
 
-**_RapidQuery: High-Performance SQL Query Builder for Python_**
+**RapidQuery: Fast, easy-to-use SQL query builder for Python**
 
-RapidQuery is a powerful SQL query builder library designed for Python, combining the simplicity of Python with the raw speed of **Rust**. Build complex SQL queries effortlessly and efficiently, with a library that prioritizes both performance and ease of use.
+RapidQuery gives you **one clear Python syntax** that generates correct SQL for every supported dialect.
+It is written in Rust for speed, but designed so you rarely need to think about dialect differences or write raw SQL.
 
-> [!WARNING]\
-> This branch is under development and incomplete.
+> [!WARNING]
+> This branch (`refactor/custom-engine`) is under active development and incomplete.
+
+## Goals
+
+- **One syntax, all dialects** — Write queries once. RapidQuery tries emit valid SQL for PostgreSQL, MySQL, SQLite, and others without dialect-specific quirks leaking into your code, whenever possible. You really rarely need to think about dialect differences.
+- **Speed without complexity** — The core is a custom Rust engine (no heavy external query builders) so construction stays fast, while the Python API stays simple and predictable.
+- **SQL that doesn’t break** — Prefer Standard SQL or features supported by at least three dialects. Dialect-specific behavior is opt-in and explicit.
+- **Pythonic and type-friendly** — Clear method chaining, good stubs (`.pyi`), and documentation that shows real usage.
+
+Performance remains a priority, but it is no longer the only one. Ease of use and cross-dialect correctness are now first-class.
 
 ## TODO
 

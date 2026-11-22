@@ -19,18 +19,23 @@ If you're going to report a bug, please:
 ## Pull Requests
 
 It should be extremely simple to get started and create a PR. All PRs are welcome.
-
 To make contributing as easy and fast as possible, you'll want to run tests and linting locally.
-
-If you're going to add a feature or make a change to SQL, our _current_ priority is things that are supported in at least 3 dialects or defined in Standard SQL.
 
 > Use `make format` to fix formatting, and `make` to run tests and linting.
 
 ## Dialects
 
-Dialect parameters default to disabled or unsupported. Leave a default enabled only when every dialect needs that spelling in order to render, such as identifier quotes, string literals, or the placeholder marker.
+To keep the library easy to use and the SQL reliable:
 
-Keep the parameter list and the `OPT_*` constants small. Add a flag to an existing set, or a variant to an existing enum, before adding a new field. Do not add an `OPT_*` constant for a clause that an existing flag already controls.
+- Prefer features that are Standard SQL or supported by at least three dialects.
+- Try to opt-in dialect-specific behavior to not change the default output for other dialects.
+- Keep changes small and add tests that cover the dialects you affect.
+
+When adding or changing SQL generation:
+
+- Verify the output is valid on the dialects you claim to support.
+- Prefer a single code path that works everywhere over special cases that only help one dialect.
+- Document any intentional dialect difference in the `.pyi` docstring or rustdoc.
 
 ## Documentation
 

@@ -1,3 +1,5 @@
+//! Proc-macro implementation for `#[define_options]`.
+//!
 //! Assisted-by: Claude
 
 use proc_macro2::Literal;
@@ -5,46 +7,43 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::Attribute;
 use syn::Data;
+use syn::DeriveInput;
 use syn::Expr;
+use syn::Field;
 use syn::Fields;
+use syn::GenericArgument;
 use syn::Ident;
+use syn::PathArguments;
 use syn::Token;
 use syn::Type;
+use syn::Variant;
 use syn::Visibility;
 use syn::ext::IdentExt;
 use syn::parse::Parse;
 use syn::parse::ParseStream;
 use syn::punctuated::Punctuated;
 
-/// Name of the helper attribute placed on fields.
+/// Name of the helper attribute placed on struct fields.
 const HELPER_ATTR: &str = "define";
 
-/// Bitflags types are `u16`, so at most this many flags fit.
+/// Maximum number of flags that fit in a `u16` bitflags type.
 const MAX_FLAGS: usize = u16::BITS as usize;
 
-// ============================================================================
-// AST
-// ============================================================================
-
-struct Variant {
-    attrs: Vec<Attribute>,
-    ident: Ident,
-}
-
+/// A single flag entry inside `#[define(bits { .. })]`.
 struct Flag {
     attrs: Vec<Attribute>,
     ident: Ident,
-    /// Explicit value; `None` means "next bit by position".
+    /// Explicit bit value; `None` defaults to `1 << index`.
     value: Option<Expr>,
 }
 
-/// The parsed body of `#[define(..)]`.
+/// The parsed body of a `#[define(..)]` attribute.
 enum Body {
     Enum(Vec<Variant>),
     Bits(Vec<Flag>),
 }
 
-/// A type that must be emitted next to the struct.
+/// A generated enum or bitflags type emitted alongside the annotated struct.
 struct GeneratedType {
     name: Ident,
     vis: Visibility,
@@ -52,21 +51,8 @@ struct GeneratedType {
     body: Body,
 }
 
-// ============================================================================
-// Parsing
-// ============================================================================
-
-impl Parse for Variant {
-    fn parse(input: ParseStream) -> syn::Result<Self> {
-        Ok(Self {
-            attrs: input.call(Attribute::parse_outer)?,
-            ident: input.parse()?,
-        })
-    }
-}
-
 impl Parse for Flag {
-    fn parse(input: ParseStream) -> syn::Result<Self> {
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         let attrs = input.call(Attribute::parse_outer)?;
         let ident: Ident = input.parse()?;
         let value = if input.peek(Token![=]) {
@@ -79,25 +65,8 @@ impl Parse for Flag {
     }
 }
 
-/// Parses `{ item, item, .. }` with at least one item.
-fn parse_braced<T: Parse>(input: ParseStream, what: &str) -> syn::Result<Vec<T>> {
-    let content;
-    let brace = syn::braced!(content in input);
-    let items: Vec<T> = Punctuated::<T, Token![,]>::parse_terminated(&content)?
-        .into_iter()
-        .collect();
-
-    if items.is_empty() {
-        return Err(syn::Error::new(
-            brace.span.join(),
-            format!("expected at least one {what}"),
-        ));
-    }
-    Ok(items)
-}
-
 impl Parse for Body {
-    fn parse(input: ParseStream) -> syn::Result<Self> {
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         if input.peek(Token![enum]) {
             input.parse::<Token![enum]>()?;
             return Ok(Self::Enum(parse_braced(input, "variant")?));
@@ -119,38 +88,30 @@ impl Parse for Body {
     }
 }
 
-// ============================================================================
-// Code generation
-// ============================================================================
-
 impl GeneratedType {
     fn into_tokens(self) -> TokenStream {
         let Self { name, vis, docs, body } = self;
 
         match body {
             Body::Enum(variants) => {
-                let variants = variants
-                    .into_iter()
-                    .map(|Variant { attrs, ident }| quote!(#(#attrs)* #ident));
                 quote! {
                     #(#docs)*
-                    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+                    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
                     #vis enum #name {
                         #(#variants),*
                     }
                 }
             }
-
             Body::Bits(flags) => {
-                let flags = flags.into_iter().enumerate().map(|(index, flag)| {
+                let flag_defs = flags.into_iter().enumerate().map(|(index, flag)| {
                     let Flag { attrs, ident, value } = flag;
-                    let value = value.map_or_else(
-                        || {
+                    let value = match value {
+                        Some(expr) => quote!(#expr),
+                        None => {
                             let bit = Literal::usize_unsuffixed(index);
                             quote!(1 << #bit)
-                        },
-                        |expr| quote!(#expr),
-                    );
+                        }
+                    };
                     quote!(#(#attrs)* const #ident = #value;)
                 });
                 quote! {
@@ -158,7 +119,7 @@ impl GeneratedType {
                         #(#docs)*
                         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
                         #vis struct #name: u16 {
-                            #(#flags)*
+                            #(#flag_defs)*
                         }
                     }
                 }
@@ -167,42 +128,55 @@ impl GeneratedType {
     }
 }
 
-/// Returns `T` for `Option<T>`, otherwise the type itself.
+/// Parses `{ item, item, .. }`, requiring at least one item.
+fn parse_braced<T: Parse>(input: ParseStream<'_>, what: &str) -> syn::Result<Vec<T>> {
+    let content;
+    let brace = syn::braced!(content in input);
+    let items: Vec<T> =
+        Punctuated::<T, Token![,]>::parse_terminated(&content)?.into_iter().collect();
+
+    if items.is_empty() {
+        return Err(syn::Error::new(brace.span.join(), format!("expected at least one {what}")));
+    }
+    Ok(items)
+}
+
+/// Returns `T` if `ty` is `Option<T>`, otherwise returns `ty` unchanged.
 fn unwrap_option(ty: &Type) -> &Type {
     if let Type::Path(path) = ty
         && let Some(segment) = path.path.segments.last()
         && segment.ident == "Option"
-        && let syn::PathArguments::AngleBracketed(args) = &segment.arguments
+        && let PathArguments::AngleBracketed(args) = &segment.arguments
         && args.args.len() == 1
-        && let syn::GenericArgument::Type(inner) = &args.args[0]
+        && let GenericArgument::Type(inner) = &args.args[0]
     {
         return inner;
     }
     ty
 }
 
-/// Reads and strips the `#[define(..)]` attribute of `field`.
+/// Extracts and removes the `#[define(..)]` attribute from `field`, if present.
 ///
-/// Returns the type to generate, or `None` if the field has no such attribute.
-/// The attribute is always removed so the compiler never sees it.
-fn take_generated_type(field: &mut syn::Field) -> syn::Result<Option<GeneratedType>> {
-    let mut bodies = Vec::new();
+/// The helper attribute is always stripped so the compiler does not see it.
+fn take_generated_type(field: &mut Field) -> syn::Result<Option<GeneratedType>> {
+    let mut parsed_body = None;
     for attr in &field.attrs {
-        if attr.path().is_ident(HELPER_ATTR) {
-            bodies.push((attr.clone(), attr.parse_args::<Body>()?));
+        if !attr.path().is_ident(HELPER_ATTR) {
+            continue;
         }
+        if parsed_body.is_some() {
+            return Err(syn::Error::new_spanned(
+                attr,
+                format!("a field can have at most one `#[{HELPER_ATTR}(..)]`"),
+            ));
+        }
+        parsed_body = Some(attr.parse_args::<Body>()?);
     }
     field.attrs.retain(|attr| !attr.path().is_ident(HELPER_ATTR));
 
-    let Some((attr, body)) = bodies.pop() else {
+    let Some(body) = parsed_body else {
         return Ok(None);
     };
-    if !bodies.is_empty() {
-        return Err(syn::Error::new_spanned(
-            attr,
-            format!("a field can have at most one `#[{HELPER_ATTR}(..)]`"),
-        ));
-    }
 
     let name = match unwrap_option(&field.ty) {
         Type::Path(path) => path.path.get_ident().cloned(),
@@ -215,27 +189,22 @@ fn take_generated_type(field: &mut syn::Field) -> syn::Result<Option<GeneratedTy
         )
     })?;
 
-    let docs = field
-        .attrs
-        .iter()
-        .filter(|attr| attr.path().is_ident("doc"))
-        .cloned()
-        .collect();
+    let docs = field.attrs.iter().filter(|attr| attr.path().is_ident("doc")).cloned().collect();
 
-    Ok(Some(GeneratedType {
-        name,
-        vis: field.vis.clone(),
-        docs,
-        body,
-    }))
+    Ok(Some(GeneratedType { name, vis: field.vis.clone(), docs, body }))
 }
 
-// ============================================================================
-// Entry point
-// ============================================================================
-
+/// Expands the `#[define_options]` attribute macro on a struct with named fields.
+///
+/// Emits each inline `#[define(..)]` enum or bitflags definition alongside the
+/// original struct with the helper attributes stripped.
+///
+/// # Errors
+///
+/// Returns an error if `item` is not a struct with named fields, or if any
+/// `#[define(..)]` attribute is malformed or duplicated on a single field.
 pub fn expand(_attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
-    let mut input: syn::DeriveInput = syn::parse2(item)?;
+    let mut input: DeriveInput = syn::parse2(item)?;
     let mut generated = Vec::new();
 
     let Data::Struct(data) = &mut input.data else {

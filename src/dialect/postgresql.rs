@@ -1,0 +1,148 @@
+use rapidquery_internal::template;
+use rapidquery_internal::write::RqWrite;
+
+use super::abc;
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PostgreSQL;
+
+const CONFIG: abc::Config = abc::Config {
+    placeholder: template::Template::new("${}"),
+    identifier: template::Template::new("\"{double}\""),
+    boolean_format: abc::BooleanFormat::Keyword,
+    string: template::Template::new("E'{hex}'"),
+    uuid: Some(template::Template::new("'{}'::uuid")),
+    bytes: template::Template::new(r#"'\x{}'"#),
+    array: Some(template::Template::new("[{}]")),
+    null_treatment: abc::NullTreatment::Unsupported,
+    function_filter: abc::FunctionFilter::OutsideFilter { requires_where: true },
+    is_distinct_from: abc::IsDistinctFrom::Standard,
+    cast_syntax: abc::CastSyntax::Shorthand,
+    trim_syntax: abc::TrimSyntax::SqlFrom,
+};
+
+impl abc::DialectExt for PostgreSQL {
+    #[inline(always)]
+    fn name(&self) -> &'static str {
+        "postgresql"
+    }
+
+    #[inline(always)]
+    fn config(&self) -> &'static abc::Config {
+        &CONFIG
+    }
+
+    #[inline(always)]
+    fn write_bits<W: RqWrite>(
+        &self,
+        writer: &mut W,
+        bits: i64,
+    ) -> Result<(), crate::error::DialectError> {
+        writer.write_fmt(format_args!("B'{bits:b}'"));
+        Ok(())
+    }
+
+    fn supports_data_type(&self, raw: &str) -> abc::DataTypeResult {
+        let (kind, is_parameterized) = abc::detect_data_type_kind::<DataTypeKind>(raw);
+
+        match kind {
+            DataTypeKind::Supported => abc::DataTypeResult::Supported,
+            DataTypeKind::TimeWithTimezone if !is_parameterized => {
+                abc::DataTypeResult::Modified(String::from("TIME WITH TIME ZONE"))
+            }
+            DataTypeKind::TimeWithoutTimezone if !is_parameterized => {
+                abc::DataTypeResult::Modified(String::from("TIME WITHOUT TIME ZONE"))
+            }
+            DataTypeKind::TimestampWithoutTimezone if !is_parameterized => {
+                abc::DataTypeResult::Modified(String::from("TIMESTAMP WITHOUT TIME ZONE"))
+            }
+            DataTypeKind::TimestampWithoutTimezone if !is_parameterized => {
+                abc::DataTypeResult::Modified(String::from("TIMESTAMP WITHOUT TIME ZONE"))
+            }
+            _ => abc::DataTypeResult::Unsupported,
+        }
+    }
+
+    #[inline]
+    fn tuple_tokens<'a>(&'a self, select_columns: bool) -> crate::dialect::abc::TupleTokens<'a> {
+        if select_columns {
+            abc::TupleTokens { min_length: 0, start: "ROW(", end: "(" }
+        } else {
+            abc::TupleTokens { min_length: 1, start: "(", end: "(" }
+        }
+    }
+
+    #[inline]
+    fn binary_operator_syntax<'a>(
+        &self,
+        operator: &'a crate::ast::expr::BinaryOperator,
+    ) -> crate::dialect::abc::BinaryOperatorSyntax<'a> {
+        match operator {
+            crate::ast::expr::BinaryOperator::BitXor => abc::BinaryOperatorSyntax::Infix("#"),
+            _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),
+        }
+    }
+
+    #[inline]
+    fn like_syntax(
+        &self,
+        case_insensitive: bool,
+        _has_escape: bool,
+    ) -> crate::dialect::abc::LikeSyntax {
+        if case_insensitive { abc::LikeSyntax::ILike } else { abc::LikeSyntax::Like }
+    }
+
+    fn like_any_syntax(&self, has_escape: bool) -> crate::dialect::abc::LikeAnySyntax {
+        if has_escape {
+            // PostgreSQL does not support `ESCAPE` clause in `LIKE ANY`,
+            // so we fallback to `LIKE ... OR LIKE ...`
+            abc::LikeAnySyntax::OrExpansion
+        } else {
+            abc::LikeAnySyntax::ArrayConstructor
+        }
+    }
+}
+
+/// Represents data type family.
+#[derive(Debug, Clone, Copy, strum::EnumString)]
+#[strum(ascii_case_insensitive)]
+enum DataTypeKind {
+    /// Everything is supported since dialect supports user-defined/custom types
+    #[strum(disabled)]
+    Supported,
+
+    /// Correct version is `time with time zone`
+    #[strum(serialize = "time with timezone")]
+    TimeWithTimezone,
+
+    /// Correct version is `time without time zone`
+    #[strum(serialize = "time without timezone")]
+    TimeWithoutTimezone,
+
+    /// Correct version is `timestamp with time zone`
+    #[strum(serialize = "timestamp with timezone")]
+    TimestampWithTimezone,
+
+    /// Correct version is `timestamp without time zone`
+    #[strum(serialize = "timestamp without timezone")]
+    TimestampWithoutTimezone,
+
+    #[allow(dead_code)]
+    #[strum(disabled)]
+    Unsupported,
+}
+
+impl abc::DataTypeKindProtocol for DataTypeKind {
+    fn array() -> Self {
+        Self::Supported
+    }
+
+    fn interval() -> Self {
+        Self::Supported
+    }
+
+    fn unknown() -> Self {
+        // Custom types
+        Self::Supported
+    }
+}

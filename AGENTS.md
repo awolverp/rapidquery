@@ -1,7 +1,9 @@
 # RapidQuery
 
-Python SQL query builder. Behavior lives in the Rust/PyO3 extension `rapidquery._core`. `rapidquery/*.py` re-exports it. `rapidquery/*.pyi` is hand-written.
+Python SQL query builder with a custom Rust/PyO3 engine.
+Goal: **balance speed and ease-of-use** — one Python syntax that produces correct SQL for all supported dialects without SQL breaking or unexpected dialect differences.
 
+`rapidquery/*.py` re-exports the Rust extension. `rapidquery/*.pyi` is hand-written.
 This branch is incomplete.
 
 ## Commands
@@ -27,10 +29,12 @@ CI (`.github/workflows/test.yml`) runs pytest only, on CPython 3.10–3.15, 3.14
 - PyO3 modules set `gil_used = false`.
 - After a meaningful change, run the tests that cover it.
 
-### Dialects
+### Design priorities (this branch)
 
-- A dialect parameter defaults to disabled or unsupported. Keep a default enabled only when rendering needs it on every dialect: identifier quoting, string literals, the placeholder, and other standard spelling.
-- Keep parameters and `OPT_*` constants few. Extend an existing flag set or enum before adding another field. Do not add an `OPT_*` for a clause an existing flag already covers.
+1. Correct, predictable SQL across dialects (no silent breakage).
+2. Simple, consistent Python API (one syntax).
+3. Speed of query construction (custom engine, minimal overhead).
+4. Small, reviewable diffs and matching Python / `.pyi` / Rust surface.
 
 ### Documentation
 

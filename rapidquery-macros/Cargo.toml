@@ -1,11 +1,11 @@
 [package]
 name = "rapidquery-macros"
-version = "1.0.0-alpha1"
-edition = "2024"
 description = "Procedural macros for RapidQuery."
-homepage = "https://github.com/awolverp/rapidquery"
-repository = "https://github.com/awolverp/rapidquery.git"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+homepage.workspace = true
+repository.workspace = true
+license.workspace = true
 
 [lib]
 path = "lib.rs"

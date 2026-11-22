@@ -1,51 +1,83 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 #![cfg_attr(feature = "nightly", feature(optimize_attribute))]
 
-pub mod data_type;
-pub mod internal;
-pub mod sql;
+// # Architecture
+// - `error`: depends on nothing
+//  Error types for the crate.
+//
+// - `ast`: depends on `error`
+//  SQL ASTs implementations.
+//
+// - `dialect`: depends on `ast`, `error`
+//  Dialect configurations & implementations. Features & hooks.
+//
+// - `serializers`: depends on `dialect`, `ast`, `error`
+//  `Serialize` trait and implement it on necessary ASTs (such as ValueSerializer).
+//
+// - `render`: depends on `dialect`, `ast`, `serializers`, `error`
+//  `WriteSQL` trait and implement it on ASTs.
+//
+// - `python`: depends on all
+//  Bridge ASTs, dialects, and serializers to Python.
+//
+// ## Typeref
+// We keep an interned cache of all required `PyTypeObject`s in `typeref`.
+
+pub mod ast;
+pub mod dialect;
+pub mod error;
+pub mod python;
+pub mod render;
+pub mod serializer;
 pub mod typeref;
 
-pub mod dcl;
-pub mod ddl;
-pub mod dialect;
-pub mod dml;
-pub mod exc;
-pub mod expr;
-pub mod serializers;
-pub mod tcl;
+/// Register nested `#[pymodule]` exports in `sys.modules`.
+///
+/// https://github.com/PyO3/pyo3/issues/759#issuecomment-4041245073
+#[cold]
+#[inline(never)]
+fn register_submodules(
+    module: &pyo3::Bound<'_, pyo3::types::PyModule>,
+    path: &str,
+) -> pyo3::PyResult<()> {
+    use pyo3::types::PyAnyMethods;
+    use pyo3::types::PyModuleMethods;
 
-/// RapidQuery native extension.
+    let py = module.py();
+    let sys_modules = py.import("sys")?.getattr("modules")?;
+    for submod_name in module.index()? {
+        let submod_name = submod_name.extract::<String>()?;
+        let submod = module.getattr(&submod_name)?;
+        let modpath = format!("{path}.{submod_name}");
+
+        if let Ok(submod) = submod.cast::<pyo3::types::PyModule>() {
+            submod.setattr("__name__", &modpath)?;
+            if let Some((package, _)) = modpath.rsplit_once('.') {
+                submod.setattr("__package__", package)?;
+            }
+
+            register_submodules(submod, &modpath)?;
+            sys_modules.set_item(&modpath, submod)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// RapidQuery: The fast, high-performance, easy-to-use, and multi-dialect query builder
+/// written in Rust
 #[pyo3::pymodule(gil_used = false)]
 mod _core {
     #[pymodule_export]
-    use super::exc::exc_mod;
+    use super::python::dialect_mod;
 
     #[pymodule_export]
-    use super::dialect::dialect_mod;
-
-    #[pymodule_export]
-    use super::serializers::serializers_mod;
-
-    #[pymodule_export]
-    use super::expr::expr_mod;
-
-    #[pymodule_export]
-    use super::ddl::ddl_mod;
-
-    #[pymodule_export]
-    use super::dcl::dcl_mod;
-
-    #[pymodule_export]
-    use super::dml::dml_mod;
-
-    #[pymodule_export]
-    use super::tcl::tcl_mod;
+    use super::python::serializer_mod;
 
     #[pymodule_init]
     #[cold]
     fn init(m: &pyo3::Bound<'_, pyo3::types::PyModule>) -> pyo3::PyResult<()> {
-        use crate::internal::submodule_ext::PyModuleSubmoduleExt;
+        use pyo3::types::PyAnyMethods;
         use pyo3::types::PyModuleMethods;
 
         crate::typeref::initialize_typeref(m.py());
@@ -65,6 +97,7 @@ mod _core {
             },
         )?;
 
-        m.init_submodules()
+        let mod_path = m.name()?.extract::<String>()?;
+        super::register_submodules(m, &mod_path)
     }
 }

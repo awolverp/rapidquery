@@ -1,0 +1,381 @@
+use rapidquery_internal::template;
+
+mod data_type;
+pub use data_type::DataTypeKindProtocol;
+pub use data_type::detect_data_type_kind;
+
+use crate::error;
+
+pub mod escaping;
+
+#[whichever::dispatchable]
+pub trait DialectExt {
+    /// Dialect name (lowercase)
+    #[must_use]
+    fn name(&self) -> &'static str;
+
+    /// Dialect configuration
+    #[must_use]
+    fn config(&self) -> &'static crate::dialect::abc::Config;
+
+    /// Whether dialect supports that kind of data type
+    ///
+    /// Also dialect may try to normalize these data types:
+    /// - `INT`/`INTEGER`
+    /// - `FLOAT`
+    /// - `DOUBLE`
+    /// - `DECIMAL`
+    /// - `BIGINT`
+    /// - `STRING`
+    /// - `TIME`
+    /// - `DATE`
+    /// - `DATETIME`
+    /// - `TIMESTAMP`/`TIMESTAMP WITHOUT TIME ZONE`/`TIMESTAMP WITHOUT TIMEZONE`
+    /// - `TIMESTAMPTZ`/`TIMESTAMP WITH TIME ZONE`/`TIMESTAMP WITH TIMEZONE`
+    /// - `UUID`
+    /// - `BLOB`/`BINARY`
+    /// - `BOOL`/`BOOLEAN`
+    #[must_use]
+    #[inline(always)]
+    #[allow(unused_variables)]
+    fn supports_data_type(&self, raw: &str) -> crate::dialect::abc::DataTypeResult {
+        DataTypeResult::Supported
+    }
+
+    /// Escape `ident` and wrap it in this dialect's identifier delimiters.
+    #[inline]
+    fn write_identifier<W: rapidquery_internal::write::RqWrite>(
+        &self,
+        writer: &mut W,
+        ident: &str,
+    ) {
+        let config = self.config();
+        config.identifier.write_to(
+            writer,
+            // double:   `"` -> `""`
+            // single:   `'` -> `''`
+            // bracket:  `]` -> `]]`
+            // backtick: `` ` `` -> ``` `` ```
+            // slash*:   backslash style, see `write_identifier_backslash_escape`
+            |key, out| match key {
+                "double" => template::replace_to(ident, '"', "\"\"", out),
+                "single" => template::replace_to(ident, '\'', "''", out),
+                "bracket" => template::replace_to(ident, ']', "]]", out),
+                "backtick" => template::replace_to(ident, '`', "``", out),
+                "slashdouble" => {
+                    escaping::write_identifier_backslash_escape(out, ident, b'"', "\\\"")
+                }
+                "slashsingle" => {
+                    escaping::write_identifier_backslash_escape(out, ident, b'\'', "\\'")
+                }
+                "slashbracket" => {
+                    escaping::write_identifier_backslash_escape(out, ident, b']', "\\]")
+                }
+                "slashbacktick" => {
+                    escaping::write_identifier_backslash_escape(out, ident, b'`', "\\`")
+                }
+                _ => unreachable!("invalid key - write_identifier"),
+            },
+        )
+    }
+
+    /// Escape `raw` and wrap it as a complete string literal.
+    ///
+    /// # Note
+    /// Some dialects rejects NUL byte, but it does not worth checking and rejecting it
+    /// because of its overhead.
+    #[inline]
+    fn write_string_literal<W: rapidquery_internal::write::RqWrite>(
+        &self,
+        writer: &mut W,
+        raw: &str,
+    ) {
+        let config = self.config();
+
+        config.string.write_to(
+            writer,
+            // single: Escape ' → ''. Other characters are unchanged.
+            // double: Escape " → "". Other characters are unchanged.
+            // hex: Escape \\, \', \n, \r, \t; other C0/DEL as \xNN.
+            // hex_quote: hex plus \".
+            // unicode: Other C0/DEL as \uNNNN. No \".
+            // unicode_quote: unicode plus \".
+            |key, out| match key {
+                "single" => template::replace_to(raw, '\'', "''", out),
+                "double" => template::replace_to(raw, '"', "\"\"", out),
+                "hex" => escaping::write_backslash_hex(out, raw, false),
+                "hex_quote" => escaping::write_backslash_hex(out, raw, true),
+                "unicode" => escaping::write_backslash_unicode(out, raw, false),
+                "unicode_quote" => escaping::write_backslash_unicode(out, raw, true),
+                _ => unreachable!("invalid key - write_string_literal"),
+            },
+        );
+    }
+
+    /// Write `bytes` as a native blob/bytea/varbyte literal.
+    #[inline]
+    fn write_bytes<W: rapidquery_internal::write::RqWrite>(&self, writer: &mut W, bytes: &[u8]) {
+        let config = self.config();
+        config.bytes.write_to(writer, |_, out| escaping::bytes_to_hex(out, bytes));
+    }
+
+    /// Write a number as a native bit literal.
+    #[inline]
+    #[allow(unused_variables)]
+    fn write_bits<W: rapidquery_internal::write::RqWrite>(
+        &self,
+        writer: &mut W,
+        bits: i64,
+    ) -> Result<(), crate::error::DialectError> {
+        Err(error::DialectError::unsupported_literal("bit"))
+    }
+
+    /// Write literal value of different types of datetime/time/date.
+    #[inline]
+    fn write_chrono<W: rapidquery_internal::write::RqWrite>(
+        &self,
+        writer: &mut W,
+        value: crate::dialect::abc::ChronoType,
+    ) -> Result<(), crate::error::DialectError> {
+        match value {
+            ChronoType::Time(v) => {
+                let value = v.format("%H:%M:%S%.f").to_string();
+                self.write_string_literal(writer, &value);
+            }
+            ChronoType::Date(v) => {
+                let value = v.format("%Y-%m-%d").to_string();
+                self.write_string_literal(writer, &value);
+            }
+            ChronoType::NaiveDatetime(v) => {
+                let value = v.format("%Y-%m-%d %H:%M:%S%.f").to_string();
+                self.write_string_literal(writer, &value);
+            }
+            ChronoType::AwareDatetime(v) => {
+                let value = v.format("%Y-%m-%d %H:%M:%S%.f%:z").to_string();
+                self.write_string_literal(writer, &value);
+            }
+        }
+
+        Ok(())
+    }
+
+    /// start/end tokens, and minimum length for tuple expressions in different situations.
+    ///
+    /// Most of dialects has different syntax for tuple expressions in `SELECT <tuple>` and other
+    /// places. a true `select_columns` means we want tuple syntax for `SELECT <tuple>`.
+    #[inline]
+    fn tuple_tokens(&self, _select_columns: bool) -> crate::dialect::abc::TupleTokens<'_> {
+        TupleTokens { min_length: 1, start: "(", end: ")" }
+    }
+
+    /// Specifies position/spacing of unary operator, when dialect supports it.
+    #[inline]
+    fn unary_operator_syntax<'a>(
+        &self,
+        operator: &'a crate::ast::expr::UnaryOperator,
+    ) -> crate::dialect::abc::UnaryOperatorSyntax<'a> {
+        match operator {
+            crate::ast::expr::UnaryOperator::Not => {
+                UnaryOperatorSyntax::SpacedPrefix(operator.into())
+            }
+            crate::ast::expr::UnaryOperator::BitNot
+            | crate::ast::expr::UnaryOperator::Minus
+            | crate::ast::expr::UnaryOperator::Plus => {
+                UnaryOperatorSyntax::GluedPrefix(operator.into())
+            }
+        }
+    }
+
+    /// Specifies position/spacing of binary operator, when dialect supports it.
+    #[inline]
+    fn binary_operator_syntax<'a>(
+        &self,
+        operator: &'a crate::ast::expr::BinaryOperator,
+    ) -> crate::dialect::abc::BinaryOperatorSyntax<'a> {
+        BinaryOperatorSyntax::Infix(operator.as_ref())
+    }
+
+    /// How scalar `LIKE` / `ILIKE` is rendered.
+    #[inline]
+    fn like_syntax(
+        &self,
+        case_insensitive: bool,
+        _has_escape: bool,
+    ) -> crate::dialect::abc::LikeSyntax {
+        if case_insensitive { LikeSyntax::LikeLower } else { LikeSyntax::Like }
+    }
+
+    /// How `LIKE ANY` / `ILIKE ANY` is rendered.
+    #[inline]
+    fn like_any_syntax(&self, _has_escape: bool) -> crate::dialect::abc::LikeAnySyntax {
+        LikeAnySyntax::OrExpansion
+    }
+}
+
+/// SQL dialect: quoting, literals, and which syntax is legal.
+#[rapidquery_macros::define_options]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Config {
+    /// Positional parameter template e.g. `'?{}'` or `'?'`.
+    ///
+    /// `{}` is the 1-based index and may be omitted. `'?'` writes the marker
+    /// alone. `'${}'` writes `$1`, `$2`, and so on.
+    pub placeholder: template::Template<1>,
+
+    /// Identifier template e.g. `"{double}"`
+    ///
+    /// The template key picks which character is escaped and how. Pick the key
+    /// that matches the delimiter in your template, e.g. `` `{backtick}` `` or `[{bracket}]`.
+    ///
+    /// Escape by doubling (`x` becomes `xx`; other characters are unchanged):
+    /// - `double`: `"` (PostgreSQL, SQLite, Oracle, Snowflake, ...)
+    /// - `single`: `'`
+    /// - `bracket`: `]` (SQL Server)
+    /// - `backtick`: `` ` `` (MySQL, Hive, Spark, Databricks, ...)
+    ///
+    /// Escape with a backslash (`\` and the delimiter get a backslash; `\n`, `\r`, `\t` are
+    /// written as escapes; other control characters as `\xNN`):
+    /// - `slashdouble`: `"`
+    /// - `slashsingle`: `'`
+    /// - `slashbracket`: `]`
+    /// - `slashbacktick`: `` ` ``
+    ///
+    /// Only use a `slash*` key when the target database really reads backslash
+    /// escapes inside quoted identifiers.
+    pub identifier: template::Template<1>,
+
+    /// How a boolean literal is spelled.
+    ///
+    /// - Keyword: `TRUE` / `FALSE`
+    /// - Integer: `1` / `0`
+    #[define(enum { Keyword, Integer })]
+    pub boolean_format: BooleanFormat,
+
+    /// String template e.g. `E'{hex}'`
+    ///
+    /// The template key picks how the text is escaped. A string containing `NUL` is rejected.
+    /// Pick a key that escapes the delimiter used in your template: `'{single}'` or `"{double}"`.
+    ///
+    /// Escape by doubling (other characters are unchanged):
+    /// - `single`: `'` → `''` (standard SQL, SQL Server, Oracle, SQLite, ...)
+    /// - `double`: `"` → `""`
+    ///
+    /// Escape with a backslash (`\` is always escaped):
+    /// - `hex`: Escape `\\`, `\'`, `\n`, `\r`, `\t`; other C0/DEL as `\xNN`. `"` is unchanged.
+    /// - `hex_quote`: `hex` plus `\"`. Use it for `"` delimited strings.
+    /// - `unicode`: Like `hex`, but other C0/DEL as `\uNNNN`. `"` is unchanged.
+    /// - `unicode_quote`: `unicode` plus `\"`. Use it for `"` delimited strings.
+    ///
+    /// Only use a backslash key when the target database really reads backslash escapes
+    /// inside string literals (e.g. MySQL, Hive, Spark, or PostgreSQL `E'...'`).
+    pub string: template::Template<1>,
+
+    /// How a UUID literal is spelled
+    pub uuid: Option<template::Template<1>>,
+
+    /// How a bytes is spelled
+    pub bytes: template::Template<1>,
+
+    /// The way dialect accepts array values e.g. `ARRAY[{}]`
+    pub array: Option<template::Template<1>>,
+
+    /// The way dialect supports `{IGNORE|RESPECT} NULLS` expressions in functions.
+    ///
+    /// - Unsupported: Is not supported.
+    /// - InsideParens: e.g. `FIRST_VALUE(x IGNORE NULLS)`.
+    /// - Postfix: e.g. `FIRST_VALUE(x) IGNORE NULLS`.
+    #[define(enum { Unsupported, InsideParens, Postfix })]
+    pub null_treatment: NullTreatment,
+
+    /// Function `FILTER` syntax.
+    ///
+    /// - Unsupported: Is not supported.
+    /// - OutsideFilter: e.g. `FIRST_VALUE(x) FILTER ([WHERE ]id > 10)`.
+    /// - InsideWhere: e.g. `FIRST_VALUE(x WHERE id > 10)`.
+    #[define(enum { Unsupported, OutsideFilter { requires_where: bool }, InsideWhere })]
+    pub function_filter: FunctionFilter,
+
+    /// How `IS [NOT] DISTINCT FROM` is spelled.
+    ///
+    /// - Unsupported: Is not supported.
+    /// - Standard: `left IS [NOT] DISTINCT FROM right`.
+    /// - NullSafeEqual: `<=>` is null-safe equal (`IS NOT DISTINCT FROM`). `IS DISTINCT FROM` is `NOT (left <=> right)`.
+    #[define(enum { Unsupported, Standard, NullSafeEqual })]
+    pub is_distinct_from: IsDistinctFrom,
+
+    /// How `CAST` is spelled.
+    ///
+    /// - CastFunction: `CAST(<expr> AS <data_type>)`.
+    /// - Shorthand: `<expr>::<data_type>`.
+    #[define(enum { CastFunction, Shorthand })]
+    pub cast_syntax: CastSyntax,
+
+    /// How `TRIM` is spelled.
+    ///
+    /// - SqlFrom: `TRIM([LEADING|TRAILING] [chars FROM] expr)`.
+    /// - Function: `TRIM` / `LTRIM` / `RTRIM` `(expr[, chars])`.
+    #[define(enum { SqlFrom, Function { supports_characters: bool } })]
+    pub trim_syntax: TrimSyntax,
+}
+
+#[derive(Debug)]
+pub enum DataTypeResult {
+    Supported,
+    Modified(String),
+    Unsupported,
+}
+
+#[derive(Debug)]
+pub enum ChronoType {
+    Time(chrono::NaiveTime),
+    Date(chrono::NaiveDate),
+    NaiveDatetime(chrono::NaiveDateTime),
+    AwareDatetime(chrono::DateTime<chrono::FixedOffset>),
+}
+
+#[derive(Debug)]
+pub struct TupleTokens<'a> {
+    pub min_length: u8,
+    pub start: &'a str,
+    pub end: &'a str,
+}
+
+#[derive(Debug)]
+pub enum UnaryOperatorSyntax<'a> {
+    Unsupported,
+    /// e.g. `<0> <expr>`
+    SpacedPrefix(&'a str),
+    /// e.g. `<0><expr>`
+    GluedPrefix(&'a str),
+    /// e.g. `<0>(<expr>)`
+    Function(&'a str),
+}
+
+#[derive(Debug)]
+pub enum BinaryOperatorSyntax<'a> {
+    Unsupported,
+    /// e.g. `<left> <0> <right>`
+    Infix(&'a str),
+    /// e.g. `<0>(<left>, <right>)`
+    Function(&'a str),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LikeSyntax {
+    /// `x [NOT] LIKE p [ESCAPE c]`
+    Like,
+    /// `x [NOT] ILIKE p [ESCAPE c]`
+    ILike,
+    /// `LOWER(x) [NOT] LIKE LOWER(p) [ESCAPE c]`
+    LikeLower,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LikeAnySyntax {
+    /// `(x LIKE p1 OR x LIKE p2)` — delegates each arm to `like_syntax`
+    OrExpansion,
+    /// `[NOT] (x LIKE ANY (ARRAY[p1, p2]) [ESCAPE c])`
+    ArrayConstructor,
+    /// `[NOT] (x LIKE ANY (p1, p2) [ESCAPE c])`
+    PatternList,
+}

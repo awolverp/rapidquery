@@ -1,0 +1,171 @@
+use rapidquery_internal::template;
+use rapidquery_internal::write::RqWrite;
+
+use super::abc;
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MsSQL;
+
+const CONFIG: abc::Config = abc::Config {
+    placeholder: template::Template::new("${}"),
+    identifier: template::Template::new("[{bracket}]"),
+    boolean_format: abc::BooleanFormat::Integer,
+    string: template::Template::new("N'{single}'"),
+    uuid: Some(template::Template::new("'{}'")),
+    bytes: template::Template::new("0x{}"),
+    array: None,
+    null_treatment: abc::NullTreatment::Postfix,
+    function_filter: abc::FunctionFilter::Unsupported,
+    is_distinct_from: abc::IsDistinctFrom::Standard,
+    cast_syntax: abc::CastSyntax::CastFunction,
+    trim_syntax: abc::TrimSyntax::SqlFrom,
+};
+
+impl abc::DialectExt for MsSQL {
+    #[inline(always)]
+    fn name(&self) -> &'static str {
+        "mssql"
+    }
+
+    #[inline(always)]
+    fn config(&self) -> &'static abc::Config {
+        &CONFIG
+    }
+
+    fn supports_data_type(&self, raw: &str) -> abc::DataTypeResult {
+        let (kind, is_parameterized) = abc::detect_data_type_kind::<DataTypeKind>(raw);
+
+        match kind {
+            DataTypeKind::Supported => abc::DataTypeResult::Supported,
+            DataTypeKind::Integer => abc::DataTypeResult::Modified(String::from("INT")),
+            DataTypeKind::Double => abc::DataTypeResult::Modified(String::from("FLOAT")),
+            DataTypeKind::Uuid => abc::DataTypeResult::Modified(String::from("UNIQUEIDENTIFIER")),
+            DataTypeKind::Timestamp => abc::DataTypeResult::Modified(String::from("DATETIME")),
+            DataTypeKind::TimestampTz => {
+                abc::DataTypeResult::Modified(String::from("DATETIMEOFFSET"))
+            }
+            DataTypeKind::Boolean => abc::DataTypeResult::Modified(String::from("BIT")),
+            DataTypeKind::Blob => abc::DataTypeResult::Modified(
+                raw.to_ascii_uppercase().replacen("BLOB", "BINARY", 1),
+            ),
+            DataTypeKind::String => {
+                if is_parameterized {
+                    abc::DataTypeResult::Modified(
+                        raw.to_ascii_uppercase().replacen("STRING", "VARCHAR", 1),
+                    )
+                } else {
+                    abc::DataTypeResult::Modified(String::from("TEXT"))
+                }
+            }
+            DataTypeKind::Decimal if !is_parameterized => {
+                abc::DataTypeResult::Modified(String::from("FLOAT"))
+            }
+
+            _ => abc::DataTypeResult::Unsupported,
+        }
+    }
+
+    #[inline]
+    fn write_bits<W: RqWrite>(
+        &self,
+        writer: &mut W,
+        bits: i64,
+    ) -> Result<(), crate::error::DialectError> {
+        if bits == 1 {
+            writer.write('1');
+            Ok(())
+        } else if bits == 0 {
+            writer.write('0');
+            Ok(())
+        } else {
+            Err(crate::error::DialectError::unsupported_literal_with_hint(
+                "multi-bits",
+                "mssql only supports 1 or 0 for bit literals",
+            ))
+        }
+    }
+
+    #[inline]
+    fn binary_operator_syntax<'a>(
+        &self,
+        operator: &'a crate::ast::expr::BinaryOperator,
+    ) -> crate::dialect::abc::BinaryOperatorSyntax<'a> {
+        match operator {
+            crate::ast::expr::BinaryOperator::BitAnd => abc::BinaryOperatorSyntax::Unsupported,
+            crate::ast::expr::BinaryOperator::BitOr => abc::BinaryOperatorSyntax::Unsupported,
+            crate::ast::expr::BinaryOperator::StringConcat => abc::BinaryOperatorSyntax::Infix("+"),
+            _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),
+        }
+    }
+}
+
+/// Represents data type family.
+#[derive(Debug, Clone, Copy, strum::EnumString)]
+#[strum(ascii_case_insensitive)]
+enum DataTypeKind {
+    /// Everything is supported since dialect supports user-defined/custom types
+    #[strum(disabled)]
+    Supported,
+
+    /// Correct version is `int`
+    #[strum(serialize = "integer")]
+    Integer,
+
+    /// Correct version is `float`
+    #[strum(serialize = "double")]
+    Double,
+
+    /// Correct version is `float` (without parameters)
+    #[strum(serialize = "decimal")]
+    Decimal,
+
+    /// Correct version is `uniqueidentifier`
+    #[strum(serialize = "uuid")]
+    Uuid,
+
+    /// Correct version is `varchar`
+    #[strum(serialize = "string")]
+    String,
+
+    /// Correct version is `datetime`
+    #[strum(
+        serialize = "timestamp",
+        serialize = "timestamp without timezone",
+        serialize = "timestamp without time zone"
+    )]
+    Timestamp,
+
+    /// Correct version is `datetimeoffset`
+    #[strum(
+        serialize = "timestamptz",
+        serialize = "timestamp with timezone",
+        serialize = "timestamp with time zone"
+    )]
+    TimestampTz,
+
+    /// Correct version is `bit`
+    #[strum(serialize = "bool", serialize = "boolean")]
+    Boolean,
+
+    /// Correct version is `binary`
+    #[strum(serialize = "blob")]
+    Blob,
+
+    #[strum(disabled)]
+    Unsupported,
+}
+
+impl abc::DataTypeKindProtocol for DataTypeKind {
+    fn array() -> Self {
+        Self::Unsupported
+    }
+
+    fn interval() -> Self {
+        Self::Unsupported
+    }
+
+    fn unknown() -> Self {
+        // Custom types
+        Self::Supported
+    }
+}

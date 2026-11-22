@@ -1,0 +1,46 @@
+use rapidquery_internal::template;
+
+use super::abc;
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SQLite;
+
+const CONFIG: abc::Config = abc::Config {
+    placeholder: template::Template::new("?"),
+    identifier: template::Template::new("\"{double}\""),
+    boolean_format: abc::BooleanFormat::Integer,
+    string: template::Template::new("'{single}'"),
+    uuid: None,
+    bytes: template::Template::new("X'{}'"),
+    array: None,
+    null_treatment: abc::NullTreatment::Unsupported,
+    function_filter: abc::FunctionFilter::OutsideFilter { requires_where: true },
+    is_distinct_from: abc::IsDistinctFrom::Standard,
+    cast_syntax: abc::CastSyntax::CastFunction,
+    trim_syntax: abc::TrimSyntax::Function { supports_characters: true },
+};
+
+impl abc::DialectExt for SQLite {
+    #[inline(always)]
+    fn name(&self) -> &'static str {
+        "sqlite"
+    }
+
+    #[inline(always)]
+    fn config(&self) -> &'static abc::Config {
+        &CONFIG
+    }
+
+    // SQLite doesn't care about types
+
+    #[inline]
+    fn binary_operator_syntax<'a>(
+        &self,
+        operator: &'a crate::ast::expr::BinaryOperator,
+    ) -> crate::dialect::abc::BinaryOperatorSyntax<'a> {
+        match operator {
+            crate::ast::expr::BinaryOperator::BitXor => abc::BinaryOperatorSyntax::Unsupported,
+            _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),
+        }
+    }
+}

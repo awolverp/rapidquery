@@ -42,7 +42,6 @@ format:
 lint-python:
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run pyright rapidquery
 
 .PHONY: lint-rust  ## Lint rust source files
 lint-rust:
@@ -56,7 +55,7 @@ lint: lint-python lint-rust
 
 .PHONY: test-rust  ## Run Rust tests
 test-rust:
-	cargo test --workspace --no-default-features --features auto-initialize,nightly --all-targets
+	cargo test --workspace --no-default-features --features nightly --all-targets
 
 .PHONY: test-python  ## Run Python tests
 test-python:
