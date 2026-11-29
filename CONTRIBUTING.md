@@ -39,7 +39,7 @@ When adding or changing SQL generation:
 
 ## Documentation
 
-Rust items need rustdoc, and a short usage example helps. This project does not maintain doctests. Fence an example with `ignore`, or use a fence other than `rust`, so `cargo test` does not execute it.
+Rust items need rustdoc. This project does not maintain doctests. Fence an example with `ignore`, or use a fence other than `rust`, so `cargo test` does not execute it.
 
 A PyO3 class, method, or function only needs a one-line summary in Rust. Write the full docstring in the hand-written `rapidquery/*.pyi` stub.
 
