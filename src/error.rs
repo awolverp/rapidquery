@@ -132,6 +132,8 @@ pub enum ExtractError {
     TypeMismatch { expected: &'static str, got: String },
     #[error("we expects {expected} from {attribute} protocol, got {got}")]
     ProtocolTypeMismatch { attribute: &'static str, expected: &'static str, got: String },
+    #[error("invalid value: {got}")]
+    MatchingVariantNotFound { got: String },
     #[error(transparent)]
     Python(#[from] pyo3::PyErr),
 }
@@ -140,6 +142,7 @@ ctors!(
     ExtractError {
         type_mismatch => TypeMismatch { expected: &'static str, got: String },
         protocol_type_mismatch => ProtocolTypeMismatch { attribute: &'static str, expected: &'static str, got: String },
+        matching_variant_not_found => MatchingVariantNotFound { got: String },
     }
 );
 

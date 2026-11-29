@@ -96,7 +96,7 @@ impl<const MAX: usize> Template<MAX> {
                 out.write_str(&s[last as usize..m.start as usize]);
             }
 
-            fill(&s[m.start as usize..m.end as usize], out)?;
+            fill(&s[(m.start + 1) as usize..(m.end - 1) as usize], out)?;
 
             last = m.end;
             idx += 1;
@@ -129,7 +129,7 @@ impl<const MAX: usize> Template<MAX> {
                 out.write_str(&s[last as usize..m.start as usize]);
             }
 
-            fill(&s[m.start as usize..m.end as usize], out);
+            fill(&s[(m.start + 1) as usize..(m.end - 1) as usize], out);
 
             last = m.end;
             idx += 1;

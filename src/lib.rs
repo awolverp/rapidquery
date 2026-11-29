@@ -11,11 +11,14 @@
 // - `dialect`: depends on `ast`, `error`
 //  Dialect configurations & implementations. Features & hooks.
 //
-// - `serializers`: depends on `dialect`, `ast`, `error`
+// - `traits/serialize`: depends on `dialect`, `ast`, `error`
 //  `Serialize` trait and implement it on necessary ASTs (such as ValueSerializer).
 //
-// - `render`: depends on `dialect`, `ast`, `serializers`, `error`
-//  `WriteSQL` trait and implement it on ASTs.
+// - `traits/write_sql`: depends on `dialect`, `ast`, `traits/serialize`, `error`
+//  defines `WriteSQL` trait and implements it on ASTs.
+//
+// - `traits/python_repr`: depends on `dialect`, `ast`, `traits/serialize`, `error`
+//  defines `PythonRepr` trait and implements it on ASTs.
 //
 // - `python`: depends on all
 //  Bridge ASTs, dialects, and serializers to Python.
@@ -27,8 +30,7 @@ pub mod ast;
 pub mod dialect;
 pub mod error;
 pub mod python;
-pub mod render;
-pub mod serializer;
+pub mod traits;
 pub mod typeref;
 
 /// Register nested `#[pymodule]` exports in `sys.modules`.
@@ -73,6 +75,9 @@ mod _core {
 
     #[pymodule_export]
     use super::python::serializer_mod;
+
+    #[pymodule_export]
+    use super::python::expr_mod;
 
     #[pymodule_init]
     #[cold]

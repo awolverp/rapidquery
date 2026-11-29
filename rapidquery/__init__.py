@@ -1,3 +1,3 @@
-from . import dialect, serializer
+from . import dialect, expr, serializer
 
-__all__ = ["dialect", "serializer"]
+__all__ = ["dialect", "expr", "serializer"]

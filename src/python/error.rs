@@ -35,11 +35,12 @@ impl From<error::SerializeError> for pyo3::PyErr {
 impl From<error::ExtractError> for pyo3::PyErr {
     fn from(err: error::ExtractError) -> Self {
         match err {
-            error::ExtractError::TypeMismatch { .. } => {
+            error::ExtractError::TypeMismatch { .. }
+            | error::ExtractError::ProtocolTypeMismatch { .. } => {
                 pyo3::exceptions::PyTypeError::new_err(err.to_string())
             }
-            error::ExtractError::ProtocolTypeMismatch { .. } => {
-                pyo3::exceptions::PyTypeError::new_err(err.to_string())
+            error::ExtractError::MatchingVariantNotFound { .. } => {
+                pyo3::exceptions::PyValueError::new_err(err.to_string())
             }
             error::ExtractError::Python(e) => e,
         }

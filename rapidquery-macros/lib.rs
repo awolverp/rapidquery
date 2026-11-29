@@ -41,11 +41,12 @@ pub fn pyclass(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// ```ignore
 /// pyclass_dispatch! {
 ///     // `generic` means mark class as generic
-///     generic "foo.Enum" PyEnum(Enum),
+///     generic "foo.Enum" PyEnum(Arc<Enum>),
 ///
 ///     // `new` means implement a simple __new__ method.
 ///     // Note that `IntegerType` must have implemented `Default` to generate `new` method.
-///     new "foo.Integer" PyInteger => Integer(IntegerType),
+///     // `deref` means we should deref the `Arc<Enum>` to access `Enum`.
+///     new "foo.Integer" PyInteger => Integer(deref IntegerType),
 /// }
 /// ```
 #[proc_macro]

@@ -86,7 +86,7 @@ impl Unary {
 }
 
 /// Binary operator.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, strum::EnumString, strum::AsRefStr)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, strum::EnumString, strum::IntoStaticStr)]
 pub enum BinaryOperator {
     #[strum(serialize = "+")]
     Add,
@@ -128,6 +128,15 @@ pub enum BinaryOperator {
     StringConcat,
     #[strum(default)]
     Custom(arcstr::ArcStr),
+}
+
+impl AsRef<str> for BinaryOperator {
+    fn as_ref(&self) -> &str {
+        match self {
+            Self::Custom(x) => x.as_str(),
+            _ => Into::<&'static str>::into(self),
+        }
+    }
 }
 
 /// Infix operation, including arithmetic, comparison, and boolean operators.
@@ -347,7 +356,7 @@ impl IsIn {
     }
 }
 
-/// Cast to a SQL type name. Supports `TRY_CAST` clause.
+/// Cast to a SQL type name.
 #[derive(Clone, Debug)]
 pub struct Cast {
     /// Expression
@@ -690,4 +699,61 @@ impl ExprData {
     }
 }
 
-pub type Expr = std::sync::Arc<ExprData>;
+#[derive(Debug, Clone)]
+pub struct Expr(std::sync::Arc<ExprData>);
+
+impl Expr {
+    #[inline(always)]
+    pub fn new(val: impl Into<ExprData>) -> Self {
+        Self(std::sync::Arc::new(val.into()))
+    }
+
+    #[inline(always)]
+    pub fn unwrap_or_clone(this: Self) -> ExprData {
+        std::sync::Arc::unwrap_or_clone(this.0)
+    }
+}
+
+impl AsRef<ExprData> for Expr {
+    fn as_ref(&self) -> &ExprData {
+        self.0.as_ref()
+    }
+}
+
+impl std::ops::Deref for Expr {
+    type Target = ExprData;
+
+    fn deref(&self) -> &Self::Target {
+        self.0.as_ref()
+    }
+}
+
+macro_rules! derive_from {
+    ($($variant:ident($from:ty),)+) => {
+        $(
+            impl From<$from> for ExprData {
+                fn from(value: $from) -> Self {
+                    Self::$variant(value)
+                }
+            }
+        )+
+    };
+}
+
+derive_from!(
+    Ident(Ident),
+    Value(Value),
+    Tuple(Tuple),
+    Unary(Unary),
+    Binary(Binary),
+    Function(Function),
+    IsEqual(IsEqual),
+    IsDistinctFrom(IsDistinctFrom),
+    IsIn(IsIn),
+    Cast(Cast),
+    Between(Between),
+    Trim(Trim),
+    Case(Case),
+    Like(Like),
+    Custom(Custom),
+);

@@ -13,6 +13,12 @@ pub trait WriteRepr {
     fn write_repr(self, buf: &mut String);
 }
 
+impl WriteRepr for std::borrow::Cow<'_, str> {
+    fn write_repr(self, buf: &mut String) {
+        write!(buf, "{self}").unwrap();
+    }
+}
+
 impl WriteRepr for &str {
     fn write_repr(self, buf: &mut String) {
         write!(buf, "{self:?}").unwrap();

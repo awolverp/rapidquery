@@ -6,6 +6,7 @@ use syn::parse::ParseStream;
 mod kw {
     syn::custom_keyword!(new);
     syn::custom_keyword!(generic);
+    syn::custom_keyword!(deref);
 }
 
 struct ParentPyClass {
@@ -23,7 +24,8 @@ struct ChildPyClass {
     py_name: String,
     py_module: String,
     struct_name: syn::Ident,
-    variant: syn::Ident,
+    required_deref: bool,
+    variant: syn::Path,
     variant_inner: Option<syn::Path>,
 }
 
@@ -34,40 +36,20 @@ struct PyClassDispatchInput {
 
 fn parse_qualname(input: ParseStream) -> syn::Result<(String, String)> {
     let first: syn::LitStr = input.parse()?;
-    if input.peek(syn::Token![+]) {
-        // Concat syntax
-        //
-        // "module" + "name"
-        input.parse::<syn::Token![+]>()?;
-        let class_name: syn::LitStr = input.parse()?;
-        let module = first.value();
-        let module = module.strip_suffix('.').unwrap_or(&module);
-        if module.is_empty() || class_name.value().is_empty() {
-            return Err(syn::Error::new(
-                class_name.span(),
-                "expected \"module\" + \"Class\" with non-empty module and class name",
-            ));
-        }
-        Ok((module.to_owned(), class_name.value()))
-    } else {
-        // Literal string syntax
-        //
-        // "module.name"
-        let value = first.value();
-        let Some((module, name)) = value.rsplit_once('.') else {
-            return Err(syn::Error::new(
-                first.span(),
-                "expected \"module.Class\" or \"module\" + \"Class\"; module is required",
-            ));
-        };
-        if module.is_empty() || name.is_empty() || module.split('.').any(|s| s.is_empty()) {
-            return Err(syn::Error::new(
-                first.span(),
-                "expected \"module.Class\" with non-empty module and class name",
-            ));
-        }
-        Ok((module.to_owned(), name.to_owned()))
+    let value = first.value();
+    let Some((module, name)) = value.rsplit_once('.') else {
+        return Err(syn::Error::new(
+            first.span(),
+            "expected \"module.Class\" or \"module\" + \"Class\"; module is required",
+        ));
+    };
+    if module.is_empty() || name.is_empty() || module.split('.').any(|s| s.is_empty()) {
+        return Err(syn::Error::new(
+            first.span(),
+            "expected \"module.Class\" with non-empty module and class name",
+        ));
     }
+    Ok((module.to_owned(), name.to_owned()))
 }
 
 impl Parse for ParentPyClass {
@@ -104,13 +86,15 @@ impl Parse for ChildPyClass {
 
         input.parse::<syn::Token![=>]>()?;
 
-        let variant: syn::Ident = input.parse()?;
+        let variant: syn::Path = input.parse()?;
 
+        let mut required_deref = false;
         let mut variant_inner: Option<syn::Path> = None;
         if input.peek(syn::token::Paren) {
             let paren_content;
             syn::parenthesized!(paren_content in input);
 
+            required_deref = paren_content.parse::<kw::deref>().is_ok();
             variant_inner = Some(paren_content.parse()?);
         }
 
@@ -121,6 +105,7 @@ impl Parse for ChildPyClass {
             py_module: module,
             struct_name,
             variant,
+            required_deref,
             variant_inner,
         })
     }
@@ -193,7 +178,7 @@ impl ParentPyClass {
 }
 
 impl ChildPyClass {
-    fn generate(self, parent_name: &syn::Ident, inner_enum: &syn::Path) -> TokenStream {
+    fn generate(self, parent_name: &syn::Ident) -> TokenStream {
         let module = self.py_module;
         let name = self.py_name;
 
@@ -214,12 +199,18 @@ impl ChildPyClass {
 
         let to_inner_method = {
             if let Some(variant_inner) = &self.variant_inner {
+                let as_super = if self.required_deref {
+                    quote! {&*slf.as_super().0}
+                } else {
+                    quote! {&slf.as_super().0}
+                };
+
                 quote! {
                     impl #struct_name {
                         #[inline]
                         fn to_inner<'a>(slf: &'a pyo3::PyRef<'a, Self>) -> &'a #variant_inner {
-                            match &slf.as_super().0 {
-                                #inner_enum::#variant(v) => v,
+                            match #as_super {
+                                #variant(v) => v,
                                 _ => unsafe { std::hint::unreachable_unchecked() },
                             }
                         }
@@ -238,7 +229,7 @@ impl ChildPyClass {
                         impl #struct_name {
                             #[new]
                             fn __new__() -> pyo3::PyClassInitializer<Self> {
-                                pyo3::PyClassInitializer::from(#parent_name(#inner_enum::#variant(#variant_inner::default()))).add_subclass(Self)
+                                pyo3::PyClassInitializer::from(#parent_name(#variant(#variant_inner::default()))).add_subclass(Self)
                             }
                         }
                     }
@@ -248,7 +239,7 @@ impl ChildPyClass {
                         impl #struct_name {
                             #[new]
                             fn __new__() -> pyo3::PyClassInitializer<Self> {
-                                pyo3::PyClassInitializer::from(#parent_name(#inner_enum::#variant)).add_subclass(Self)
+                                pyo3::PyClassInitializer::from(#parent_name(#variant)).add_subclass(Self)
                             }
                         }
                     }
@@ -269,12 +260,11 @@ impl ChildPyClass {
 pub fn expand(input: TokenStream) -> syn::Result<TokenStream> {
     let PyClassDispatchInput { parent, children } = syn::parse2(input)?;
 
-    let inner_enum = parent.inner_enum.clone();
     let parent_name = parent.struct_name.clone();
 
     let parent = parent.generate();
     let children: Vec<TokenStream> =
-        children.into_iter().map(|x| x.generate(&parent_name, &inner_enum)).collect();
+        children.into_iter().map(|x| x.generate(&parent_name)).collect();
 
     Ok(quote! {
         #parent

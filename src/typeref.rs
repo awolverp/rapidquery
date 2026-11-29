@@ -1,11 +1,11 @@
 //! Interned `PyTypeObject*` cache.
 
 pub(crate) static mut SERIALIZER_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-// pub(crate) static mut VALUE_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-// pub(crate) static mut IDENT_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-// pub(crate) static mut ASTERISK_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-// pub(crate) static mut UNQUOTE_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-// pub(crate) static mut EXPR_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
+pub(crate) static mut VALUE_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
+pub(crate) static mut IDENT_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
+pub(crate) static mut ASTERISK_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
+pub(crate) static mut UNQUOTE_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
+pub(crate) static mut EXPR_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 
 // Python standard-library types (serializers)
 pub(crate) static mut STD_DECIMAL_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
@@ -87,11 +87,11 @@ fn _initialize_typeref(py: pyo3::Python) {
         multiple_get_type_object_for!(
             py,
             crate::python::serializer::PySerializer => SERIALIZER_TYPE,
-            // crate::ast::expr::PyValue => VALUE_TYPE,
-            // crate::ast::expr::PyIdent => IDENT_TYPE,
-            // crate::ast::expr::PyAsterisk => ASTERISK_TYPE,
-            // crate::ast::expr::PyUnquote => UNQUOTE_TYPE,
-            // crate::ast::expr::PyExpr => EXPR_TYPE,
+            crate::python::expr::PyValue => VALUE_TYPE,
+            crate::python::expr::PyIdent => IDENT_TYPE,
+            crate::python::expr::PyAsterisk => ASTERISK_TYPE,
+            crate::python::expr::PyUnquote => UNQUOTE_TYPE,
+            crate::python::expr::PyExpr => EXPR_TYPE,
         );
 
         STD_DECIMAL_TYPE = look_up_type_object(c"decimal", c"Decimal");

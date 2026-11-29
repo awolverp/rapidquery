@@ -5,36 +5,36 @@ use crate::error;
 
 rapidquery_macros::pyclass_dispatch! {
     #[derive(Debug, Clone)]
-    generic "rapidquery.dialect.Dialect" PySerializer(expr::ValueSerializer),
+    generic "rapidquery.serializer.Serializer" PySerializer(expr::ValueSerializer),
 
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.IntegerSerializer" PyIntegerSerializer => Integer,
+    new "rapidquery.serializer.IntegerSerializer" PyIntegerSerializer => expr::ValueSerializer::Integer,
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.FloatSerializer" PyFloatSerializer => Float,
+    new "rapidquery.serializer.FloatSerializer" PyFloatSerializer => expr::ValueSerializer::Float,
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.BooleanSerializer" PyBooleanSerializer => Boolean,
+    new "rapidquery.serializer.BooleanSerializer" PyBooleanSerializer => expr::ValueSerializer::Boolean,
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.StringSerializer" PyStringSerializer => String,
+    new "rapidquery.serializer.StringSerializer" PyStringSerializer => expr::ValueSerializer::String,
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.UuidSerializer" PyUuidSerializer => Uuid,
+    new "rapidquery.serializer.UuidSerializer" PyUuidSerializer => expr::ValueSerializer::Uuid,
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.BytesSerializer" PyBytesSerializer => Bytes,
+    new "rapidquery.serializer.BytesSerializer" PyBytesSerializer => expr::ValueSerializer::Bytes,
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.BitSerializer" PyBitSerializer => Bit,
+    new "rapidquery.serializer.BitSerializer" PyBitSerializer => expr::ValueSerializer::Bit,
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.JsonSerializer" PyJsonSerializer => Json,
+    new "rapidquery.serializer.JsonSerializer" PyJsonSerializer => expr::ValueSerializer::Json,
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.DateSerializer" PyDateSerializer => Date,
+    new "rapidquery.serializer.DateSerializer" PyDateSerializer => expr::ValueSerializer::Date,
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.TimeSerializer" PyTimeSerializer => Time,
+    new "rapidquery.serializer.TimeSerializer" PyTimeSerializer => expr::ValueSerializer::Time,
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.DatetimeSerializer" PyDatetimeSerializer => Datetime,
+    new "rapidquery.serializer.DatetimeSerializer" PyDatetimeSerializer => expr::ValueSerializer::Datetime,
     #[derive(Debug, Clone)]
-    new "rapidquery.dialect.UnspecifiedSerializer" PyUnspecifiedSerializer => Unspecified,
+    new "rapidquery.serializer.UnspecifiedSerializer" PyUnspecifiedSerializer => expr::ValueSerializer::Unspecified,
     #[derive(Debug, Clone)]
-    "rapidquery.dialect.ArraySerializer" PyArraySerializer => Array,
+    "rapidquery.serializer.ArraySerializer" PyArraySerializer => expr::ValueSerializer::Array,
     #[derive(Debug, Clone)]
-    "rapidquery.dialect.CustomSerializer" PyCustomSerializer => Custom,
+    "rapidquery.serializer.CustomSerializer" PyCustomSerializer => expr::ValueSerializer::Custom,
 }
 
 #[pyo3::pymethods]
@@ -45,15 +45,17 @@ impl PySerializer {
         dialect: pyo3::Bound<'_, super::dialect::PyDialect>,
         object: pyutils::BoundObject<'_>,
     ) -> Result<String, error::Error> {
-        use crate::serializer::Serialize;
+        use crate::traits::Serialize;
 
         let mut buf = String::new();
         self.0.serialize(dialect.get().as_ref(), &object, &mut buf)?;
         Ok(buf)
     }
 
-    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> String {
-        format!("{}()", unsafe { pyutils::get_type_name(slf.py(), slf.as_ptr()) })
+    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
+        use crate::traits::PythonRepr;
+
+        slf.0.python_repr(slf.py()).map(|x| x.into_string())
     }
 }
 
@@ -74,10 +76,6 @@ impl PyArraySerializer {
             expr::ValueSerializer::Array(element) => Ok((**element).clone()),
             _ => unsafe { std::hint::unreachable_unchecked() },
         }
-    }
-
-    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> String {
-        format!("{}(...)", unsafe { pyutils::get_type_name(slf.py(), slf.as_ptr()) })
     }
 }
 
@@ -106,10 +104,6 @@ impl PyCustomSerializer {
             expr::ValueSerializer::Custom(function) => function.clone(),
             _ => unsafe { std::hint::unreachable_unchecked() },
         }
-    }
-
-    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> String {
-        format!("{}(...)", unsafe { pyutils::get_type_name(slf.py(), slf.as_ptr()) })
     }
 }
 
@@ -155,36 +149,4 @@ impl<'py> pyo3::IntoPyObject<'py> for expr::ValueSerializer {
             Custom => PyCustomSerializer,
         )
     }
-}
-
-#[pyo3::pymodule(name = "serializer", gil_used = false)]
-pub mod serializer_mod {
-    #[pymodule_export]
-    use super::PyBitSerializer;
-    #[pymodule_export]
-    use super::PyBooleanSerializer;
-    #[pymodule_export]
-    use super::PyBytesSerializer;
-    #[pymodule_export]
-    use super::PyCustomSerializer;
-    #[pymodule_export]
-    use super::PyDateSerializer;
-    #[pymodule_export]
-    use super::PyDatetimeSerializer;
-    #[pymodule_export]
-    use super::PyFloatSerializer;
-    #[pymodule_export]
-    use super::PyIntegerSerializer;
-    #[pymodule_export]
-    use super::PyJsonSerializer;
-    #[pymodule_export]
-    use super::PySerializer;
-    #[pymodule_export]
-    use super::PyStringSerializer;
-    #[pymodule_export]
-    use super::PyTimeSerializer;
-    #[pymodule_export]
-    use super::PyUnspecifiedSerializer;
-    #[pymodule_export]
-    use super::PyUuidSerializer;
 }

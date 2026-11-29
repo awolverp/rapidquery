@@ -3,7 +3,8 @@ use rapidquery_internal::write::RqWrite;
 
 use crate::dialect;
 use crate::error;
-use crate::serializer;
+
+use super::serialize;
 
 mod data_type;
 mod expr;
@@ -23,7 +24,7 @@ pub trait SQLWriter: RqWrite {
     /// Raw (`SqlBuf`): `None` → `NULL`, else `serializer.serialize` into the
     /// SQL buffer. Prepared: bind `object` as a placeholder; `serializer` is
     /// unused.
-    fn write_value<S: serializer::Serialize>(
+    fn write_value<S: serialize::Serialize>(
         &mut self,
         dialect: &dialect::Dialect,
         serializer: &S,
@@ -121,7 +122,7 @@ impl SQLWriter for Buffered<'_> {
     }
 
     #[inline]
-    fn write_value<S: serializer::Serialize>(
+    fn write_value<S: serialize::Serialize>(
         &mut self,
         dialect: &dialect::Dialect,
         serializer: &S,
@@ -213,7 +214,7 @@ impl SQLWriter for Parameterized<'_> {
     }
 
     #[inline]
-    fn write_value<S: serializer::Serialize>(
+    fn write_value<S: serialize::Serialize>(
         &mut self,
         dialect: &dialect::Dialect,
         _serializer: &S,

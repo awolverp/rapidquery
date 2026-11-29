@@ -68,7 +68,7 @@ lto = true
 [profile.release]
 opt-level = 3
 debug = false
-strip = false
+strip = true
 lto = true
 panic = "unwind"
 incremental = false
