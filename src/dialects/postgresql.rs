@@ -3,7 +3,7 @@ use rapidquery_internal::write::RqWrite;
 
 use super::abc;
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct PostgreSQL;
 
 const CONFIG: abc::Config = abc::Config {

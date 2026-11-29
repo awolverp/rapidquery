@@ -1,3 +1,5 @@
+use std::hash::Hasher;
+
 use crate::dialects;
 
 rapidquery_macros::pyclass_dispatch! {
@@ -16,6 +18,22 @@ rapidquery_macros::pyclass_dispatch! {
     new "rapidquery.dialects.PostgreSQL" PyPostgreSQL => dialects::Dialect::PostgreSQL(dialects::PostgreSQL),
     #[derive(Debug, Clone, Copy)]
     new "rapidquery.dialects.SQLite" PySQLite => dialects::Dialect::SQLite(dialects::SQLite),
+}
+
+#[pyo3::pymethods]
+impl PyDialect {
+    fn __hash__(&self) -> u64 {
+        use std::hash::DefaultHasher;
+        use std::hash::Hash;
+
+        let mut state = DefaultHasher::new();
+        self.0.hash(&mut state);
+        state.finish()
+    }
+
+    fn __eq__(&self, other: pyo3::Bound<'_, Self>) -> bool {
+        self.0 == other.get().0
+    }
 }
 
 macro_rules! map_into_pyobject {

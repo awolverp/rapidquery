@@ -2,8 +2,8 @@ import typing
 from collections.abc import Iterable
 from typing import Self, final, overload
 
-from .dialect import Dialect
-from .serializer import Serializer
+from .dialects import Dialect
+from .serializers import Serializer
 
 class _IdentClassVarProtocol(typing.Protocol):
     __ident__: Ident

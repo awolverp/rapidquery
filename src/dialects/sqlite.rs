@@ -2,7 +2,7 @@ use rapidquery_internal::template;
 
 use super::abc;
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct SQLite;
 
 const CONFIG: abc::Config = abc::Config {

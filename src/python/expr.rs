@@ -156,7 +156,7 @@ impl PyUnquote {
     }
 
     fn __repr__(&self) -> String {
-        format!("Unquote({})", self.0.as_str())
+        format!("Unquote({:?})", self.0.as_str())
     }
 }
 

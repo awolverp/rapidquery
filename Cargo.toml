@@ -63,6 +63,7 @@ only-stdlib-json = ["rapidquery-internal/only-stdlib-json"]
 clippy = { dbg_macro="warn", print_stderr="warn", print_stdout="warn" }
 
 [profile.dev]
+strip = true
 lto = true
 
 [profile.release]

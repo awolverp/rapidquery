@@ -22,7 +22,7 @@ mod sqlite;
 pub use sqlite::SQLite;
 
 #[whichever::dispatch(abc::DialectExt)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Dialect {
     DuckDB(DuckDB),
     MsSQL(MsSQL),
