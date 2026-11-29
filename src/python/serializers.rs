@@ -52,6 +52,10 @@ impl PySerializer {
         Ok(buf)
     }
 
+    fn __eq__(&self, other: pyo3::Bound<'_, Self>) -> bool {
+        self.0 == other.get().0
+    }
+
     fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
         use crate::traits::PythonRepr;
 

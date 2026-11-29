@@ -208,7 +208,7 @@ impl PyValue {
         let value = match serializer {
             Some(x) => expr::Value { object: object.unbind(), ser: x.get().as_ref().clone() },
             None => {
-                let ser = crate::traits::infer_value_serializer(&object)?;
+                let ser = from_pyobject::infer_value_serializer(&object)?;
                 expr::Value { object: object.unbind(), ser }
             }
         };

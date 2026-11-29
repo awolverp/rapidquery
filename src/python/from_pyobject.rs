@@ -1,5 +1,6 @@
 use std::str::FromStr;
 
+use rapidquery_internal::json;
 use rapidquery_internal::pyutils;
 
 use crate::ast;
@@ -172,7 +173,7 @@ fn extract_expr(
     }
 
     let bound = obj.as_any().to_owned();
-    let ser = crate::traits::infer_value_serializer(&bound)?;
+    let ser = infer_value_serializer(&bound)?;
 
     let val = ast::expr::Value { object: bound.unbind(), ser };
     Ok(ast::expr::Expr::new(val))
@@ -304,4 +305,93 @@ impl<'a, 'py, T: std::str::FromStr> pyo3::FromPyObject<'a, 'py> for IntoFromStr<
             ))
         }
     }
+}
+
+pub(super) fn infer_value_serializer(
+    bound: &pyutils::BoundObject,
+) -> Result<ast::expr::ValueSerializer, error::Error> {
+    unsafe {
+        let object_ptr = bound.as_ptr();
+        let object_type_ptr = pyo3::ffi::Py_TYPE(object_ptr);
+
+        // None / bool -> Boolean
+        //
+        // Why `None`?
+        // Actually we don't use [`Serializer`] on `None` values.
+        // So it's not important what [`Serializer`] is.
+        // `None` values are handled by [`crate::sql::SqlWriter`]
+        if pyo3::ffi::Py_IsNone(object_ptr) == 1 || pyo3::ffi::PyBool_Check(object_ptr) == 1 {
+            return Ok(ast::expr::ValueSerializer::Boolean);
+        }
+
+        // float / decimal -> Float
+        if pyo3::ffi::PyFloat_CheckExact(object_ptr) == 1
+            || object_type_ptr == crate::typeref::STD_DECIMAL_TYPE
+        {
+            return Ok(ast::expr::ValueSerializer::Float);
+        }
+
+        // int -> Integer
+        if pyo3::ffi::PyLong_CheckExact(object_ptr) == 1 {
+            return Ok(ast::expr::ValueSerializer::Integer);
+        }
+
+        // str -> String
+        if pyo3::ffi::PyUnicode_CheckExact(object_ptr) == 1 {
+            return Ok(ast::expr::ValueSerializer::String);
+        }
+
+        // bytes -> Bytes
+        if pyo3::ffi::PyBytes_CheckExact(object_ptr) == 1 {
+            return Ok(ast::expr::ValueSerializer::Bytes);
+        }
+
+        // date -> Date
+        if object_type_ptr == crate::typeref::STD_DATE_TYPE {
+            return Ok(ast::expr::ValueSerializer::Date);
+        }
+
+        // time -> Time
+        if object_type_ptr == crate::typeref::STD_TIME_TYPE {
+            return Ok(ast::expr::ValueSerializer::Time);
+        }
+
+        // datetime -> Datetime
+        if object_type_ptr == crate::typeref::STD_DATETIME_TYPE {
+            return Ok(ast::expr::ValueSerializer::Datetime);
+        }
+
+        // UUID -> Uuid
+        if object_type_ptr == crate::typeref::STD_UUID_TYPE {
+            return Ok(ast::expr::ValueSerializer::Uuid);
+        }
+
+        // list/dict -> Json
+        if (pyo3::ffi::PyList_CheckExact(object_ptr) == 1
+            || pyo3::ffi::PyDict_CheckExact(object_ptr) == 1)
+            && json::dumps(bound.clone(), |_| {}).is_ok()
+        {
+            return Ok(ast::expr::ValueSerializer::Json);
+        }
+
+        // TODO: support enum.IntEnum, enum.StrEnum
+    }
+
+    rapidquery_macros::cust_protocol! {
+        if let Some(protocol) = bound.__serializer__
+            && crate::typeref::check(protocol.as_ptr(), crate::typeref::SERIALIZER_TYPE)
+        {
+            let expr = protocol.cast_into_unchecked::<super::serializers::PySerializer>();
+            return Ok(expr.get().as_ref().clone());
+        } else {
+            return Err(
+                error::ExtractError::protocol_type_mismatch(
+                    "__expr__", "Expr", pyutils::get_type_name(protocol.py(), protocol.as_ptr())
+                ).into()
+            );
+        }
+    }
+
+    // * -> Unspecified
+    Ok(ast::expr::ValueSerializer::Unspecified)
 }

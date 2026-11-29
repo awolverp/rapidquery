@@ -41,6 +41,8 @@ class Serializer(typing.Generic[_T]):
             rapidquery.exc.DialectError: The dialect has no literal of this kind.
         """
 
+    def __eq__(self, value: object, /) -> bool: ...
+
 @typing.final
 class IntegerSerializer(Serializer[int]):
     """
