@@ -69,7 +69,7 @@ impl abc::DialectExt for MySQL {
     fn binary_operator_syntax<'a>(
         &self,
         operator: &'a crate::ast::expr::BinaryOperator,
-    ) -> crate::dialect::abc::BinaryOperatorSyntax<'a> {
+    ) -> crate::dialects::abc::BinaryOperatorSyntax<'a> {
         match operator {
             crate::ast::expr::BinaryOperator::StringConcat => {
                 abc::BinaryOperatorSyntax::Function("CONCAT")

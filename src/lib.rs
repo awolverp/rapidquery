@@ -27,7 +27,7 @@
 // We keep an interned cache of all required `PyTypeObject`s in `typeref`.
 
 pub mod ast;
-pub mod dialect;
+pub mod dialects;
 pub mod error;
 pub mod python;
 pub mod traits;
@@ -71,10 +71,10 @@ fn register_submodules(
 #[pyo3::pymodule(gil_used = false)]
 mod _core {
     #[pymodule_export]
-    use super::python::dialect_mod;
+    use super::python::dialects_mod;
 
     #[pymodule_export]
-    use super::python::serializer_mod;
+    use super::python::serializers_mod;
 
     #[pymodule_export]
     use super::python::expr_mod;

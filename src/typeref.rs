@@ -86,7 +86,7 @@ fn _initialize_typeref(py: pyo3::Python) {
         // are only read.
         multiple_get_type_object_for!(
             py,
-            crate::python::serializer::PySerializer => SERIALIZER_TYPE,
+            crate::python::serializers::PySerializer => SERIALIZER_TYPE,
             crate::python::expr::PyValue => VALUE_TYPE,
             crate::python::expr::PyIdent => IDENT_TYPE,
             crate::python::expr::PyAsterisk => ASTERISK_TYPE,

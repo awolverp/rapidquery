@@ -1,4 +1,4 @@
-from ._core.dialect import (
+from ._core.dialects import (
     Dialect,
     DuckDB,
     MsSQL,

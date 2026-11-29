@@ -179,7 +179,7 @@ impl PyValue {
     #[pyo3(signature = (object, serializer = None, /))]
     fn __new__(
         object: pyutils::BoundObject,
-        serializer: Option<pyo3::Bound<'_, super::serializer::PySerializer>>,
+        serializer: Option<pyo3::Bound<'_, super::serializers::PySerializer>>,
     ) -> Result<pyo3::PyClassInitializer<Self>, error::Error> {
         // handle Value(Value(...), new_serializer)
         if unsafe { crate::typeref::check_exact(object.as_ptr(), crate::typeref::VALUE_TYPE) } {
@@ -1175,7 +1175,7 @@ impl PyExpr {
     /// Render this expression as a parameterized statement.
     fn prepare<'py>(
         &self,
-        dialect: pyo3::Bound<'py, super::dialect::PyDialect>,
+        dialect: pyo3::Bound<'py, super::dialects::PyDialect>,
     ) -> pyo3::PyResult<(String, pyutils::BoundObject<'py>)> {
         use crate::traits::write_sql::Parameterized;
 
@@ -1200,7 +1200,7 @@ impl PyExpr {
     /// Render this expression as raw SQL (values inlined as literals).
     fn to_sql(
         &self,
-        dialect: pyo3::Bound<'_, super::dialect::PyDialect>,
+        dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
     ) -> Result<String, error::Error> {
         use crate::traits::write_sql::Buffered;
 

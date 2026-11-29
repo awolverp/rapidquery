@@ -15,7 +15,7 @@ Examples:
     "E'hi'"
 """
 
-from ._core.serializer import (
+from ._core.serializers import (
     ArraySerializer,
     BitSerializer,
     BooleanSerializer,

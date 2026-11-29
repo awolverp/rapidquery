@@ -5,7 +5,7 @@ import typing
 import uuid
 from collections.abc import Callable
 
-from rapidquery.dialect import Dialect
+from rapidquery.dialects import Dialect
 
 _T = typing.TypeVar("_T")
 

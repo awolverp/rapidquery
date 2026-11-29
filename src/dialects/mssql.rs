@@ -89,7 +89,7 @@ impl abc::DialectExt for MsSQL {
     fn binary_operator_syntax<'a>(
         &self,
         operator: &'a crate::ast::expr::BinaryOperator,
-    ) -> crate::dialect::abc::BinaryOperatorSyntax<'a> {
+    ) -> crate::dialects::abc::BinaryOperatorSyntax<'a> {
         match operator {
             crate::ast::expr::BinaryOperator::BitAnd => abc::BinaryOperatorSyntax::Unsupported,
             crate::ast::expr::BinaryOperator::BitOr => abc::BinaryOperatorSyntax::Unsupported,

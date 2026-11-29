@@ -1,21 +1,21 @@
-use crate::dialect;
+use crate::dialects;
 
 rapidquery_macros::pyclass_dispatch! {
     #[derive(Debug, Clone, Copy)]
-    "rapidquery.dialect.Dialect" PyDialect(dialect::Dialect),
+    "rapidquery.dialects.Dialect" PyDialect(dialects::Dialect),
 
     #[derive(Debug, Clone, Copy)]
-    new "rapidquery.dialect.DuckDB" PyDuckDB => dialect::Dialect::DuckDB(dialect::DuckDB),
+    new "rapidquery.dialects.DuckDB" PyDuckDB => dialects::Dialect::DuckDB(dialects::DuckDB),
     #[derive(Debug, Clone, Copy)]
-    new "rapidquery.dialect.MsSQL" PyMsSQL => dialect::Dialect::MsSQL(dialect::MsSQL),
+    new "rapidquery.dialects.MsSQL" PyMsSQL => dialects::Dialect::MsSQL(dialects::MsSQL),
     #[derive(Debug, Clone, Copy)]
-    new "rapidquery.dialect.MySQL" PyMySQL => dialect::Dialect::MySQL(dialect::MySQL),
+    new "rapidquery.dialects.MySQL" PyMySQL => dialects::Dialect::MySQL(dialects::MySQL),
     #[derive(Debug, Clone, Copy)]
-    new "rapidquery.dialect.Oracle" PyOracle => dialect::Dialect::Oracle(dialect::Oracle),
+    new "rapidquery.dialects.Oracle" PyOracle => dialects::Dialect::Oracle(dialects::Oracle),
     #[derive(Debug, Clone, Copy)]
-    new "rapidquery.dialect.PostgreSQL" PyPostgreSQL => dialect::Dialect::PostgreSQL(dialect::PostgreSQL),
+    new "rapidquery.dialects.PostgreSQL" PyPostgreSQL => dialects::Dialect::PostgreSQL(dialects::PostgreSQL),
     #[derive(Debug, Clone, Copy)]
-    new "rapidquery.dialect.SQLite" PySQLite => dialect::Dialect::SQLite(dialect::SQLite),
+    new "rapidquery.dialects.SQLite" PySQLite => dialects::Dialect::SQLite(dialects::SQLite),
 }
 
 macro_rules! map_into_pyobject {
@@ -35,7 +35,7 @@ macro_rules! map_into_pyobject {
     };
 }
 
-impl<'py> pyo3::IntoPyObject<'py> for dialect::Dialect {
+impl<'py> pyo3::IntoPyObject<'py> for dialects::Dialect {
     type Target = pyo3::PyAny;
     type Output = pyo3::Bound<'py, Self::Target>;
     type Error = pyo3::PyErr;

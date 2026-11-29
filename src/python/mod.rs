@@ -2,66 +2,66 @@ mod error;
 
 pub mod from_pyobject;
 
-pub mod dialect;
+pub mod dialects;
 pub mod expr;
-pub mod serializer;
+pub mod serializers;
 
 // Python modules
 
-#[pyo3::pymodule(name = "dialect", gil_used = false)]
-pub mod dialect_mod {
-    use super::dialect;
+#[pyo3::pymodule(name = "dialects", gil_used = false)]
+pub mod dialects_mod {
+    use super::dialects;
 
     #[pymodule_export]
-    use dialect::PyDialect;
+    use dialects::PyDialect;
     #[pymodule_export]
-    use dialect::PyDuckDB;
+    use dialects::PyDuckDB;
     #[pymodule_export]
-    use dialect::PyMsSQL;
+    use dialects::PyMsSQL;
     #[pymodule_export]
-    use dialect::PyMySQL;
+    use dialects::PyMySQL;
     #[pymodule_export]
-    use dialect::PyOracle;
+    use dialects::PyOracle;
     #[pymodule_export]
-    use dialect::PyPostgreSQL;
+    use dialects::PyPostgreSQL;
     #[pymodule_export]
-    use dialect::PySQLite;
+    use dialects::PySQLite;
 }
 
-#[pyo3::pymodule(name = "serializer", gil_used = false)]
-pub mod serializer_mod {
-    use super::serializer;
+#[pyo3::pymodule(name = "serializers", gil_used = false)]
+pub mod serializers_mod {
+    use super::serializers;
 
     #[pymodule_export]
-    use serializer::PyArraySerializer;
+    use serializers::PyArraySerializer;
     #[pymodule_export]
-    use serializer::PyBitSerializer;
+    use serializers::PyBitSerializer;
     #[pymodule_export]
-    use serializer::PyBooleanSerializer;
+    use serializers::PyBooleanSerializer;
     #[pymodule_export]
-    use serializer::PyBytesSerializer;
+    use serializers::PyBytesSerializer;
     #[pymodule_export]
-    use serializer::PyCustomSerializer;
+    use serializers::PyCustomSerializer;
     #[pymodule_export]
-    use serializer::PyDateSerializer;
+    use serializers::PyDateSerializer;
     #[pymodule_export]
-    use serializer::PyDatetimeSerializer;
+    use serializers::PyDatetimeSerializer;
     #[pymodule_export]
-    use serializer::PyFloatSerializer;
+    use serializers::PyFloatSerializer;
     #[pymodule_export]
-    use serializer::PyIntegerSerializer;
+    use serializers::PyIntegerSerializer;
     #[pymodule_export]
-    use serializer::PyJsonSerializer;
+    use serializers::PyJsonSerializer;
     #[pymodule_export]
-    use serializer::PySerializer;
+    use serializers::PySerializer;
     #[pymodule_export]
-    use serializer::PyStringSerializer;
+    use serializers::PyStringSerializer;
     #[pymodule_export]
-    use serializer::PyTimeSerializer;
+    use serializers::PyTimeSerializer;
     #[pymodule_export]
-    use serializer::PyUnspecifiedSerializer;
+    use serializers::PyUnspecifiedSerializer;
     #[pymodule_export]
-    use serializer::PyUuidSerializer;
+    use serializers::PyUuidSerializer;
 }
 
 #[pyo3::pymodule(name = "expr", gil_used = false)]

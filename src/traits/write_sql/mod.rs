@@ -1,7 +1,7 @@
 use rapidquery_internal::pyutils;
 use rapidquery_internal::write::RqWrite;
 
-use crate::dialect;
+use crate::dialects;
 use crate::error;
 
 use super::serialize;
@@ -26,7 +26,7 @@ pub trait SQLWriter: RqWrite {
     /// unused.
     fn write_value<S: serialize::Serialize>(
         &mut self,
-        dialect: &dialect::Dialect,
+        dialect: &dialects::Dialect,
         serializer: &S,
         object: &pyutils::PyObject,
     ) -> Result<(), error::Error>;
@@ -39,7 +39,7 @@ pub trait WriteSQL {
 
     fn write_sql<W: SQLWriter>(
         &self,
-        dialect: &dialect::Dialect,
+        dialect: &dialects::Dialect,
         out: &mut W,
     ) -> Result<(), Self::Error>;
 }
@@ -86,7 +86,7 @@ impl<'py> Buffered<'py> {
         py: pyo3::Python<'py>,
         capacity: usize,
         stmt: &T,
-        dialect: &dialect::Dialect,
+        dialect: &dialects::Dialect,
     ) -> Result<Self, E>
     where
         T: WriteSQL<Error = E>,
@@ -124,7 +124,7 @@ impl SQLWriter for Buffered<'_> {
     #[inline]
     fn write_value<S: serialize::Serialize>(
         &mut self,
-        dialect: &dialect::Dialect,
+        dialect: &dialects::Dialect,
         serializer: &S,
         object: &pyutils::PyObject,
     ) -> Result<(), error::Error> {
@@ -160,7 +160,7 @@ impl<'py> Parameterized<'py> {
         py: pyo3::Python<'py>,
         capacity: usize,
         stmt: &T,
-        dialect: &dialect::Dialect,
+        dialect: &dialects::Dialect,
     ) -> Result<Self, E>
     where
         T: WriteSQL<Error = E>,
@@ -182,10 +182,10 @@ impl Parameterized<'_> {
     #[inline]
     pub fn push_param(
         &mut self,
-        dialect: &dialect::Dialect,
+        dialect: &dialects::Dialect,
         param: pyutils::PyObject,
     ) -> &mut Self {
-        use crate::dialect::DialectExt;
+        use crate::dialects::DialectExt;
 
         dialect.config().placeholder.write_to(&mut self.sql, |_, out| out.write_int(self.next_id));
 
@@ -216,7 +216,7 @@ impl SQLWriter for Parameterized<'_> {
     #[inline]
     fn write_value<S: serialize::Serialize>(
         &mut self,
-        dialect: &dialect::Dialect,
+        dialect: &dialects::Dialect,
         _serializer: &S,
         object: &pyutils::PyObject,
     ) -> Result<(), error::Error> {
@@ -231,7 +231,7 @@ impl SQLWriter for Parameterized<'_> {
 /// Use `","` / `", "` for lists and `" AND "` / `" OR "` for predicates.
 #[cfg_attr(feature = "nightly", optimize(speed))]
 pub fn write_separated<'a, T, W, E>(
-    dialect: &dialect::Dialect,
+    dialect: &dialects::Dialect,
     out: &mut W,
     items: impl IntoIterator<Item = &'a T>,
     separator: &str,
@@ -251,7 +251,7 @@ where
     Ok(())
 }
 
-/// Works like [`write_separated`], but uses `dialect::Dialect::write_identifier`
+/// Works like [`write_separated`], but uses `dialects::Dialect::write_identifier`
 /// instead of `write_sql`.
 #[cfg_attr(feature = "nightly", optimize(speed))]
 pub fn write_identifiers<'a, D, W>(
@@ -260,7 +260,7 @@ pub fn write_identifiers<'a, D, W>(
     items: impl IntoIterator<Item = &'a str>,
     separator: &str,
 ) where
-    D: dialect::DialectExt,
+    D: dialects::DialectExt,
     W: SQLWriter,
 {
     let mut first = true;

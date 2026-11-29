@@ -64,7 +64,7 @@ impl abc::DialectExt for PostgreSQL {
     }
 
     #[inline]
-    fn tuple_tokens<'a>(&'a self, select_columns: bool) -> crate::dialect::abc::TupleTokens<'a> {
+    fn tuple_tokens<'a>(&'a self, select_columns: bool) -> crate::dialects::abc::TupleTokens<'a> {
         if select_columns {
             abc::TupleTokens { min_length: 0, start: "ROW(", end: "(" }
         } else {
@@ -76,7 +76,7 @@ impl abc::DialectExt for PostgreSQL {
     fn binary_operator_syntax<'a>(
         &self,
         operator: &'a crate::ast::expr::BinaryOperator,
-    ) -> crate::dialect::abc::BinaryOperatorSyntax<'a> {
+    ) -> crate::dialects::abc::BinaryOperatorSyntax<'a> {
         match operator {
             crate::ast::expr::BinaryOperator::BitXor => abc::BinaryOperatorSyntax::Infix("#"),
             _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),
@@ -88,11 +88,11 @@ impl abc::DialectExt for PostgreSQL {
         &self,
         case_insensitive: bool,
         _has_escape: bool,
-    ) -> crate::dialect::abc::LikeSyntax {
+    ) -> crate::dialects::abc::LikeSyntax {
         if case_insensitive { abc::LikeSyntax::ILike } else { abc::LikeSyntax::Like }
     }
 
-    fn like_any_syntax(&self, has_escape: bool) -> crate::dialect::abc::LikeAnySyntax {
+    fn like_any_syntax(&self, has_escape: bool) -> crate::dialects::abc::LikeAnySyntax {
         if has_escape {
             // PostgreSQL does not support `ESCAPE` clause in `LIKE ANY`,
             // so we fallback to `LIKE ... OR LIKE ...`

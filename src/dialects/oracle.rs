@@ -96,7 +96,7 @@ impl abc::DialectExt for Oracle {
     fn unary_operator_syntax<'a>(
         &self,
         operator: &'a crate::ast::expr::UnaryOperator,
-    ) -> crate::dialect::abc::UnaryOperatorSyntax<'a> {
+    ) -> crate::dialects::abc::UnaryOperatorSyntax<'a> {
         match operator {
             crate::ast::expr::UnaryOperator::Not => {
                 abc::UnaryOperatorSyntax::SpacedPrefix(operator.into())
@@ -112,7 +112,7 @@ impl abc::DialectExt for Oracle {
     fn binary_operator_syntax<'a>(
         &self,
         operator: &'a crate::ast::expr::BinaryOperator,
-    ) -> crate::dialect::abc::BinaryOperatorSyntax<'a> {
+    ) -> crate::dialects::abc::BinaryOperatorSyntax<'a> {
         match operator {
             crate::ast::expr::BinaryOperator::BitOr => abc::BinaryOperatorSyntax::Unsupported,
             crate::ast::expr::BinaryOperator::BitAnd => {

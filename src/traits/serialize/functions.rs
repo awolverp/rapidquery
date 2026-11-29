@@ -1,7 +1,7 @@
 use rapidquery_internal::pyutils;
 use rapidquery_internal::write::RqWrite;
 
-use crate::dialect;
+use crate::dialects;
 use crate::error;
 
 /// # Safety
@@ -103,11 +103,11 @@ pub(super) unsafe fn write_float<W: RqWrite>(
 pub(super) unsafe fn write_bool<W: RqWrite>(
     py: pyo3::Python<'_>,
     ptr: *mut pyo3::ffi::PyObject,
-    cfg: &dialect::Dialect,
+    cfg: &dialects::Dialect,
     out: &mut W,
 ) -> Result<(), error::SerializeError> {
-    use crate::dialect::DialectExt;
-    use crate::dialect::abc::BooleanFormat;
+    use crate::dialects::DialectExt;
+    use crate::dialects::abc::BooleanFormat;
 
     if pyo3::ffi::PyBool_Check(ptr) == 1 {
         let value = pyo3::ffi::Py_True() == ptr;
@@ -139,10 +139,10 @@ pub(super) unsafe fn write_bool<W: RqWrite>(
 pub(super) unsafe fn write_str<W: RqWrite>(
     py: pyo3::Python<'_>,
     ptr: *mut pyo3::ffi::PyObject,
-    cfg: &dialect::Dialect,
+    cfg: &dialects::Dialect,
     out: &mut W,
 ) -> Result<(), error::SerializeError> {
-    use crate::dialect::DialectExt;
+    use crate::dialects::DialectExt;
 
     if pyo3::ffi::PyUnicode_Check(ptr) == 1 {
         cfg.write_string_literal(out, pyutils::borrow_py_str_buffer(py, ptr)?);
@@ -156,10 +156,10 @@ pub(super) unsafe fn write_str<W: RqWrite>(
 pub(super) unsafe fn write_uuid<W: RqWrite>(
     py: pyo3::Python<'_>,
     ptr: *mut pyo3::ffi::PyObject,
-    cfg: &dialect::Dialect,
+    cfg: &dialects::Dialect,
     out: &mut W,
 ) -> Result<(), error::Error> {
-    use crate::dialect::DialectExt;
+    use crate::dialects::DialectExt;
 
     let Some(tmpl) = &cfg.config().uuid else {
         return Err(error::DialectError::unsupported_literal("UUID").into());
@@ -201,10 +201,10 @@ pub(super) unsafe fn write_uuid<W: RqWrite>(
 pub(super) unsafe fn write_bytes<W: RqWrite>(
     py: pyo3::Python<'_>,
     ptr: *mut pyo3::ffi::PyObject,
-    cfg: &dialect::Dialect,
+    cfg: &dialects::Dialect,
     out: &mut W,
 ) -> Result<(), error::SerializeError> {
-    use crate::dialect::DialectExt;
+    use crate::dialects::DialectExt;
 
     if pyo3::ffi::PyBytes_CheckExact(ptr) == 1 {
         let buf = pyo3::ffi::PyBytes_AsString(ptr) as *const u8;
@@ -221,10 +221,10 @@ pub(super) unsafe fn write_bytes<W: RqWrite>(
 pub(super) unsafe fn write_bit<W: RqWrite>(
     py: pyo3::Python<'_>,
     ptr: *mut pyo3::ffi::PyObject,
-    cfg: &dialect::Dialect,
+    cfg: &dialects::Dialect,
     out: &mut W,
 ) -> Result<(), error::Error> {
-    use crate::dialect::DialectExt;
+    use crate::dialects::DialectExt;
 
     if pyo3::ffi::PyLong_Check(ptr) != 1 {
         return reject_type(py, ptr, "BitSerializer", "int").map_err(Into::into);
@@ -254,10 +254,10 @@ pub(super) unsafe fn write_bit<W: RqWrite>(
 pub(super) unsafe fn write_json<W: RqWrite>(
     py: pyo3::Python<'_>,
     ptr: *mut pyo3::ffi::PyObject,
-    cfg: &dialect::Dialect,
+    cfg: &dialects::Dialect,
     out: &mut W,
 ) -> pyo3::PyResult<()> {
-    use crate::dialect::DialectExt;
+    use crate::dialects::DialectExt;
 
     rapidquery_internal::json::dumps(
         unsafe { pyo3::Bound::from_borrowed_ptr(py, ptr) },
@@ -272,17 +272,17 @@ pub(super) unsafe fn write_json<W: RqWrite>(
 pub(super) unsafe fn write_date<W: RqWrite>(
     py: pyo3::Python<'_>,
     ptr: *mut pyo3::ffi::PyObject,
-    cfg: &dialect::Dialect,
+    cfg: &dialects::Dialect,
     out: &mut W,
 ) -> Result<(), error::Error> {
-    use crate::dialect::DialectExt;
+    use crate::dialects::DialectExt;
     use pyo3::types::PyAnyMethods;
 
     if crate::typeref::check_exact(ptr, crate::typeref::STD_DATE_TYPE) {
         let val: pyo3::Bound<'_, pyo3::types::PyDate> =
             pyo3::Bound::from_borrowed_ptr(py, ptr).cast_into()?;
 
-        cfg.write_chrono(out, dialect::abc::ChronoType::Date(val.extract()?)).map_err(Into::into)
+        cfg.write_chrono(out, dialects::abc::ChronoType::Date(val.extract()?)).map_err(Into::into)
     } else {
         reject_type(py, ptr, "DateSerializer", "datetime.date").map_err(Into::into)
     }
@@ -291,17 +291,17 @@ pub(super) unsafe fn write_date<W: RqWrite>(
 pub(super) unsafe fn write_time<W: RqWrite>(
     py: pyo3::Python<'_>,
     ptr: *mut pyo3::ffi::PyObject,
-    cfg: &dialect::Dialect,
+    cfg: &dialects::Dialect,
     out: &mut W,
 ) -> Result<(), error::Error> {
-    use crate::dialect::DialectExt;
+    use crate::dialects::DialectExt;
     use pyo3::types::PyAnyMethods;
 
     if crate::typeref::check_exact(ptr, crate::typeref::STD_TIME_TYPE) {
         let val: pyo3::Bound<'_, pyo3::types::PyTime> =
             pyo3::Bound::from_borrowed_ptr(py, ptr).cast_into()?;
 
-        cfg.write_chrono(out, dialect::abc::ChronoType::Time(val.extract()?)).map_err(Into::into)
+        cfg.write_chrono(out, dialects::abc::ChronoType::Time(val.extract()?)).map_err(Into::into)
     } else {
         reject_type(py, ptr, "TimeSerializer", "datetime.time").map_err(Into::into)
     }
@@ -311,10 +311,10 @@ pub(super) unsafe fn write_time<W: RqWrite>(
 pub(super) unsafe fn write_datetime<W: RqWrite>(
     py: pyo3::Python<'_>,
     ptr: *mut pyo3::ffi::PyObject,
-    cfg: &dialect::Dialect,
+    cfg: &dialects::Dialect,
     out: &mut W,
 ) -> Result<(), error::Error> {
-    use crate::dialect::DialectExt;
+    use crate::dialects::DialectExt;
     use chrono::TimeZone;
     use pyo3::types::PyAnyMethods;
     use pyo3::types::PyTzInfoAccess;
@@ -325,12 +325,12 @@ pub(super) unsafe fn write_datetime<W: RqWrite>(
 
         if val.get_tzinfo().is_none() {
             return cfg
-                .write_chrono(out, dialect::abc::ChronoType::NaiveDatetime(val.extract()?))
+                .write_chrono(out, dialects::abc::ChronoType::NaiveDatetime(val.extract()?))
                 .map_err(Into::into);
         }
 
         return cfg
-            .write_chrono(out, dialect::abc::ChronoType::AwareDatetime(val.extract()?))
+            .write_chrono(out, dialects::abc::ChronoType::AwareDatetime(val.extract()?))
             .map_err(Into::into);
     }
 
@@ -348,7 +348,10 @@ pub(super) unsafe fn write_datetime<W: RqWrite>(
 
         return match chrono::Utc.timestamp_opt(num, 0) {
             chrono::offset::LocalResult::Single(datetime) => cfg
-                .write_chrono(out, dialect::abc::ChronoType::AwareDatetime(datetime.fixed_offset()))
+                .write_chrono(
+                    out,
+                    dialects::abc::ChronoType::AwareDatetime(datetime.fixed_offset()),
+                )
                 .map_err(Into::into),
 
             _ => Err(error::SerializeError::invalid_value(
@@ -366,7 +369,10 @@ pub(super) unsafe fn write_datetime<W: RqWrite>(
             .timestamp_opt(num.trunc() as i64, (num.fract() * 1_000_000_000.0) as u32)
         {
             chrono::offset::LocalResult::Single(datetime) => cfg
-                .write_chrono(out, dialect::abc::ChronoType::AwareDatetime(datetime.fixed_offset()))
+                .write_chrono(
+                    out,
+                    dialects::abc::ChronoType::AwareDatetime(datetime.fixed_offset()),
+                )
                 .map_err(Into::into),
 
             _ => Err(error::SerializeError::invalid_value(
@@ -384,11 +390,11 @@ pub(super) unsafe fn write_datetime<W: RqWrite>(
 pub(super) unsafe fn write_array<W: RqWrite, S: super::Serialize>(
     py: pyo3::Python<'_>,
     ptr: *mut pyo3::ffi::PyObject,
-    dialect: &dialect::Dialect,
+    dialect: &dialects::Dialect,
     element: &S,
     out: &mut W,
 ) -> Result<(), error::Error> {
-    use crate::dialect::DialectExt;
+    use crate::dialects::DialectExt;
 
     let Some(tmpl) = &dialect.config().array else {
         return Err(error::DialectError::unsupported_literal("ARRAY").into());
@@ -434,7 +440,7 @@ pub(super) unsafe fn write_array<W: RqWrite, S: super::Serialize>(
 pub(super) unsafe fn write_custom<W: RqWrite>(
     py: pyo3::Python<'_>,
     ptr: *mut pyo3::ffi::PyObject,
-    dialect: &dialect::Dialect,
+    dialect: &dialects::Dialect,
     function: &pyo3::Py<pyo3::PyAny>,
     object: &pyutils::BoundObject<'_>,
     out: &mut W,

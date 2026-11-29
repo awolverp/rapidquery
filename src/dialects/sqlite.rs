@@ -37,7 +37,7 @@ impl abc::DialectExt for SQLite {
     fn binary_operator_syntax<'a>(
         &self,
         operator: &'a crate::ast::expr::BinaryOperator,
-    ) -> crate::dialect::abc::BinaryOperatorSyntax<'a> {
+    ) -> crate::dialects::abc::BinaryOperatorSyntax<'a> {
         match operator {
             crate::ast::expr::BinaryOperator::BitXor => abc::BinaryOperatorSyntax::Unsupported,
             _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),

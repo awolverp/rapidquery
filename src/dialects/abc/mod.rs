@@ -16,7 +16,7 @@ pub trait DialectExt {
 
     /// Dialect configuration
     #[must_use]
-    fn config(&self) -> &'static crate::dialect::abc::Config;
+    fn config(&self) -> &'static crate::dialects::abc::Config;
 
     /// Whether dialect supports that kind of data type
     ///
@@ -38,7 +38,7 @@ pub trait DialectExt {
     #[must_use]
     #[inline(always)]
     #[allow(unused_variables)]
-    fn supports_data_type(&self, raw: &str) -> crate::dialect::abc::DataTypeResult {
+    fn supports_data_type(&self, raw: &str) -> crate::dialects::abc::DataTypeResult {
         DataTypeResult::Supported
     }
 
@@ -135,7 +135,7 @@ pub trait DialectExt {
     fn write_chrono<W: rapidquery_internal::write::RqWrite>(
         &self,
         writer: &mut W,
-        value: crate::dialect::abc::ChronoType,
+        value: crate::dialects::abc::ChronoType,
     ) -> Result<(), crate::error::DialectError> {
         match value {
             ChronoType::Time(v) => {
@@ -164,7 +164,7 @@ pub trait DialectExt {
     /// Most of dialects has different syntax for tuple expressions in `SELECT <tuple>` and other
     /// places. a true `select_columns` means we want tuple syntax for `SELECT <tuple>`.
     #[inline]
-    fn tuple_tokens(&self, _select_columns: bool) -> crate::dialect::abc::TupleTokens<'_> {
+    fn tuple_tokens(&self, _select_columns: bool) -> crate::dialects::abc::TupleTokens<'_> {
         TupleTokens { min_length: 1, start: "(", end: ")" }
     }
 
@@ -173,7 +173,7 @@ pub trait DialectExt {
     fn unary_operator_syntax<'a>(
         &self,
         operator: &'a crate::ast::expr::UnaryOperator,
-    ) -> crate::dialect::abc::UnaryOperatorSyntax<'a> {
+    ) -> crate::dialects::abc::UnaryOperatorSyntax<'a> {
         match operator {
             crate::ast::expr::UnaryOperator::Not => {
                 UnaryOperatorSyntax::SpacedPrefix(operator.into())
@@ -191,7 +191,7 @@ pub trait DialectExt {
     fn binary_operator_syntax<'a>(
         &self,
         operator: &'a crate::ast::expr::BinaryOperator,
-    ) -> crate::dialect::abc::BinaryOperatorSyntax<'a> {
+    ) -> crate::dialects::abc::BinaryOperatorSyntax<'a> {
         BinaryOperatorSyntax::Infix(operator.as_ref())
     }
 
@@ -201,13 +201,13 @@ pub trait DialectExt {
         &self,
         case_insensitive: bool,
         _has_escape: bool,
-    ) -> crate::dialect::abc::LikeSyntax {
+    ) -> crate::dialects::abc::LikeSyntax {
         if case_insensitive { LikeSyntax::LikeLower } else { LikeSyntax::Like }
     }
 
     /// How `LIKE ANY` / `ILIKE ANY` is rendered.
     #[inline]
-    fn like_any_syntax(&self, _has_escape: bool) -> crate::dialect::abc::LikeAnySyntax {
+    fn like_any_syntax(&self, _has_escape: bool) -> crate::dialects::abc::LikeAnySyntax {
         LikeAnySyntax::OrExpansion
     }
 }

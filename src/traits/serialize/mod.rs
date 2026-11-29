@@ -5,7 +5,7 @@ use rapidquery_internal::pyutils;
 use rapidquery_internal::write::RqWrite;
 
 use crate::ast::expr::ValueSerializer;
-use crate::dialect;
+use crate::dialects;
 use crate::error;
 
 mod functions;
@@ -13,7 +13,7 @@ mod functions;
 pub trait Serialize: Sized {
     fn serialize<W: RqWrite>(
         &self,
-        dialect: &dialect::Dialect,
+        dialect: &dialects::Dialect,
         object: &pyutils::BoundObject<'_>,
         out: &mut W,
     ) -> Result<(), error::Error>;
@@ -22,7 +22,7 @@ pub trait Serialize: Sized {
 impl Serialize for ValueSerializer {
     fn serialize<W: RqWrite>(
         &self,
-        dialect: &dialect::Dialect,
+        dialect: &dialects::Dialect,
         object: &pyutils::BoundObject<'_>,
         out: &mut W,
     ) -> Result<(), error::Error> {
