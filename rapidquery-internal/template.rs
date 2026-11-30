@@ -61,7 +61,7 @@ impl<const MAX: usize> Template<MAX> {
                     j += 1;
                 }
 
-                if j < bytes.len() && bytes[j] == b'}' && j > i + 1 {
+                if j < bytes.len() && bytes[j] == b'}' {
                     matches[matches_len as usize] =
                         Matches { start: i as u16, end: (j + 1) as u16 };
 

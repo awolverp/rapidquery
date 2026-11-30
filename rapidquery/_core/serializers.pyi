@@ -36,9 +36,9 @@ class Serializer(typing.Generic[_T]):
             The SQL literal, with no trailing separator.
 
         Raises:
-            rapidquery.exc.SerializeError: `object` is not a type this serializer
-                accepts, or its value cannot be written as a literal.
-            rapidquery.exc.DialectError: The dialect has no literal of this kind.
+            TypeError: `object` is not a type this serializer accepts.
+            ValueError: `object` value cannot be written as a literal.
+            NotImplementedError: The dialect has no literal of this kind.
         """
 
     def __eq__(self, value: object, /) -> bool: ...
@@ -153,17 +153,14 @@ class BytesSerializer(Serializer[bytes]):
         """Return the bytes serializer."""
 
 @typing.final
-class BitSerializer(Serializer[str]):
+class BitSerializer(Serializer[int]):
     """
-    Bit-string literal for a string of `0` and `1` characters.
-
-    Use this on PostgreSQL, DuckDB, MySQL, and Teradata. Other dialects raise.
-    The string must be non-empty.
+    Bit-string literal for integers.
 
     Examples:
         >>> from rapidquery.dialect import PostgreSql
         >>> from rapidquery.serializer import BitSerializer
-        >>> BitSerializer().serialize(PostgreSql, "101")
+        >>> BitSerializer().serialize(PostgreSql, 5)
         "B'101'"
     """
 
@@ -268,7 +265,7 @@ class UnspecifiedSerializer(Serializer[typing.Any]):
         """Return the unspecified serializer."""
 
 @typing.final
-class ArraySerializer(Serializer[list[_T] | tuple[_T]]):
+class ArraySerializer(Serializer[list[_T] | tuple[_T, ...]]):
     """
     `ARRAY[elem, …]` built by serializing each item.
 

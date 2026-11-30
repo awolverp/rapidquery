@@ -13,7 +13,7 @@ const CONFIG: abc::Config = abc::Config {
     string: template::Template::new("E'{hex}'"),
     uuid: Some(template::Template::new("'{}'::uuid")),
     bytes: template::Template::new(r#"'\x{}'"#),
-    array: Some(template::Template::new("[{}]")),
+    array: Some(template::Template::new("ARRAY[{}]")),
     null_treatment: abc::NullTreatment::Unsupported,
     function_filter: abc::FunctionFilter::OutsideFilter { requires_where: true },
     is_distinct_from: abc::IsDistinctFrom::Standard,
