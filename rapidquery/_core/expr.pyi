@@ -45,13 +45,13 @@ class Expr:
     Base of every SQL expression node.
 
     Do not construct `Expr` itself. Build a subclass (`Ident`, `Value`,
-    `BinaryExpr`, and the rest), then render it. `to_sql` inlines literals.
+    `Binary`, and the rest), then render it. `to_sql` inlines literals.
     `prepare` binds them and returns the SQL plus the bound objects.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
+        >>> from rapidquery.dialects import SQLite
         >>> from rapidquery.expr import Ident
-        >>> (Ident("age") > 18).to_sql(Sqlite)
+        >>> (Ident("age") > 18).to_sql(SQLite())
         '"age" > 18'
     """
 
@@ -69,10 +69,10 @@ class Expr:
             The SQL text.
 
         Raises:
-            rapidquery.exc.DialectError: The dialect cannot render this construct.
-            rapidquery.exc.SerializeError: A value cannot be written as a SQL literal.
+            NotImplementedError: The dialect cannot render this construct.
+            TypeError: A value cannot be written as a SQL literal.
             ValueError: A `CustomExpr` template has a different number of `{}`
-                slots than arguments.
+                slots than arguments; or a serializer got an invalid value.
         """
 
     def prepare(self, dialect: Dialect) -> tuple[str, tuple[typing.Any, ...]]:
@@ -90,15 +90,14 @@ class Expr:
             The SQL text and the bound Python objects, in placeholder order.
 
         Raises:
-            rapidquery.exc.DialectError: The dialect cannot render this construct.
-            rapidquery.exc.SerializeError: A value cannot be written as a SQL literal.
+            NotImplementedError: The dialect cannot render this construct.
             ValueError: A `CustomExpr` template has a different number of `{}`
                 slots than arguments.
 
         Examples:
-            >>> from rapidquery.dialect import PostgreSql
+            >>> from rapidquery.dialects import PostgreSQL
             >>> from rapidquery.expr import Value
-            >>> Value(1).prepare(PostgreSql)
+            >>> Value(1).prepare(PostgreSQL)
             ('$1', (1,))
         """
 
@@ -343,9 +342,9 @@ class Unquote:
     This is not a raw SQL fragment.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
+        >>> from rapidquery.dialects import PostgreSQL
         >>> from rapidquery.expr import Ident, Unquote
-        >>> Ident(Unquote("COUNT")).to_sql(PostgreSql)
+        >>> Ident(Unquote("COUNT")).to_sql(PostgreSQL())
         'COUNT'
     """
 
@@ -376,9 +375,9 @@ class Asterisk:
     `Ident("*")` is a quoted column whose name is a star, not this wildcard.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
+        >>> from rapidquery.dialects import PostgreSQL
         >>> from rapidquery.expr import Asterisk, Ident
-        >>> Ident("t", Asterisk).to_sql(PostgreSql)
+        >>> Ident("t", Asterisk).to_sql(PostgreSQL())
         '"t".*'
     """
 
@@ -398,9 +397,9 @@ class Ident(Expr):
     nested `Ident` by passing it as one argument. At most 10 parts.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
+        >>> from rapidquery.dialects import PostgreSQL
         >>> from rapidquery.expr import Ident
-        >>> Ident("users", "id").to_sql(PostgreSql)
+        >>> Ident("users", "id").to_sql(PostgreSQL())
         '"users"."id"'
     """
 
@@ -452,9 +451,9 @@ class Value(Expr, typing.Generic[_T]):
     object's type. Passing an existing `Value` reuses its object.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
+        >>> from rapidquery.dialects import PostgreSQL
         >>> from rapidquery.expr import Value
-        >>> Value("hi").to_sql(PostgreSql)
+        >>> Value("hi").to_sql(PostgreSQL())
         "E'hi'"
     """
 
@@ -495,9 +494,9 @@ class Function(Expr):
     separate clause, placed where that dialect requires it.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
+        >>> from rapidquery.dialects import PostgreSQL
         >>> from rapidquery.expr import Function, Ident
-        >>> Function("count", Ident("id")).to_sql(PostgreSql)
+        >>> Function("count", Ident("id")).to_sql(PostgreSQL())
         '"count"("id")'
     """
 
@@ -531,14 +530,14 @@ class Function(Expr):
         """
         Return a copy that writes `IGNORE NULLS`.
 
-        Is not supported by Hive, MySQL, PostgreSql, Sqlite.
+        Is not supported by Hive, MySQL, PostgreSQL, SQLite.
         """
 
     def respect_nulls(self) -> Self:
         """
         Return a copy that writes `RESPECT NULLS`.
 
-        Is not supported by Hive, MySQL, PostgreSql, Sqlite.
+        Is not supported by Hive, MySQL, PostgreSQL, SQLite.
         """
 
     def get_name(self) -> Ident:
@@ -566,10 +565,10 @@ class Tuple(Expr):
     the dialect rejects tuples or rejects this arity.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
-        >>> from rapidquery.expr import TupleExpr
-        >>> TupleExpr(1, 2).to_sql(PostgreSql)
-        'ROW(1, 2)'
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> from rapidquery.expr import Tuple
+        >>> Tuple(1, 2).to_sql(PostgreSQL())
+        '(1, 2)'
     """
 
     def __new__(cls, *items: _IntoExprLiteral) -> Self:
@@ -592,9 +591,9 @@ class Unary(Expr):
     on dialects that have no prefix complement.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.expr import Ident, UnaryExpr
-        >>> UnaryExpr("NOT", Ident("active")).to_sql(Sqlite)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.expr import Ident, Unary
+        >>> Unary("NOT", Ident("active")).to_sql(SQLite())
         'NOT "active"'
     """
 
@@ -627,9 +626,9 @@ class Binary(Expr):
     function calls.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.expr import BinaryExpr, Ident
-        >>> BinaryExpr(Ident("age"), ">", 18).to_sql(Sqlite)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.expr import Binary, Ident
+        >>> Binary(Ident("age"), ">", 18).to_sql(SQLite())
         '"age" > 18'
     """
 
@@ -697,9 +696,9 @@ class IsEqual(Expr):
     string. Set `negated` for `IS NOT`.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.expr import Ident, IsExpr
-        >>> IsExpr(Ident("name"), "NULL").to_sql(Sqlite)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.expr import Ident, IsEqual
+        >>> IsEqual(Ident("name"), "NULL").to_sql(SQLite())
         '"name" IS NULL'
     """
 
@@ -741,9 +740,9 @@ class IsDistinctFrom(Expr):
     an error when the dialect has neither.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
-        >>> from rapidquery.expr import Ident, IsDistinctFromExpr
-        >>> IsDistinctFromExpr(Ident("a"), Ident("b")).to_sql(PostgreSql)
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> from rapidquery.expr import Ident, IsDistinctFrom
+        >>> IsDistinctFrom(Ident("a"), Ident("b")).to_sql(PostgreSQL())
         '"a" IS DISTINCT FROM "b"'
     """
 
@@ -774,9 +773,9 @@ class IsIn(Expr):
     An empty list renders as a boolean literal and does not write `expr`.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.expr import Ident, InListExpr
-        >>> InListExpr(Ident("id"), [1, 2]).to_sql(Sqlite)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.expr import Ident, IsIn
+        >>> IsIn(Ident("id"), [1, 2]).to_sql(SQLite())
         '"id" IN (1, 2)'
     """
 
@@ -814,9 +813,9 @@ class Between(Expr):
     no `SYMMETRIC` clause. Some dialects parenthesize the whole predicate.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.expr import BetweenExpr, Ident
-        >>> BetweenExpr(Ident("n"), 1, 3).to_sql(Sqlite)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.expr import Between, Ident
+        >>> Between(Ident("n"), 1, 3).to_sql(SQLite())
         '"n" BETWEEN 1 AND 3'
     """
 
@@ -861,9 +860,9 @@ class Like(Expr):
     must be one character and is inlined, never bound.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.expr import Ident, LikeExpr
-        >>> LikeExpr(Ident("name"), "A%").to_sql(Sqlite)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.expr import Ident, Like
+        >>> Like(Ident("name"), "A%").to_sql(SQLite())
         '"name" LIKE \\'A%\\''
     """
 
@@ -918,9 +917,9 @@ class Cast(Expr):
     `kind="::"` renders only when the dialect allows that operator.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
-        >>> from rapidquery.expr import CastExpr, Ident
-        >>> CastExpr(Ident("id"), "int").to_sql(PostgreSql)
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> from rapidquery.expr import Cast, Ident
+        >>> Cast(Ident("id"), "int").to_sql(PostgreSQL())
         'CAST("id" AS INT)'
     """
 
@@ -939,8 +938,8 @@ class Cast(Expr):
             expr: Input expression.
             data_type_name: SQL type name, such as `"int"` or `"varchar(16)"`.
             kind: `CAST`, `TRY_CAST`, or `::`. ``TRY_CAST`` is not supported by
-                  Hive, MySQL, Oracle, PostgreSql, Sqlite. ``::`` is supported
-                  by Databricks, DuckDB, PostgreSql, Redshift, Snowflake, Spark.
+                  Hive, MySQL, Oracle, PostgreSQL, SQLite. ``::`` is supported
+                  by Databricks, DuckDB, PostgreSQL, Redshift, Snowflake, Spark.
 
         Raises:
             ValueError: `kind` is not one of those three spellings.
@@ -964,9 +963,9 @@ class Trim(Expr):
     Omit it to strip spaces. The written function depends on the dialect.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.expr import Ident, TrimExpr
-        >>> TrimExpr(Ident("s")).to_sql(Sqlite)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.expr import Ident, Trim
+        >>> Trim(Ident("s")).to_sql(SQLite())
         'TRIM("s")'
     """
 
@@ -1009,9 +1008,9 @@ class Case(Expr):
     after adding a branch.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.expr import CaseExpr, Ident
-        >>> CaseExpr().when(Ident("a"), 1).else_(0).to_sql(Sqlite)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.expr import Case, Ident
+        >>> Case().when(Ident("a"), 1).else_(0).to_sql(SQLite())
         'CASE WHEN "a" THEN 1 ELSE 0 END'
     """
 
@@ -1059,9 +1058,9 @@ class Custom(Expr):
     you trust, and put data in the arguments.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.expr import CustomExpr, Ident
-        >>> CustomExpr("COALESCE({}, 0)", Ident("n")).to_sql(Sqlite)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.expr import Custom, Ident
+        >>> Custom("COALESCE({}, 0)", Ident("n")).to_sql(SQLite())
         'COALESCE("n", 0)'
     """
 

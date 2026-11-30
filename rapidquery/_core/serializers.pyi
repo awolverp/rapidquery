@@ -18,9 +18,9 @@ class Serializer(typing.Generic[_T]):
     are frozen singletons except `ArraySerializer` and `CustomSerializer`.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
-        >>> from rapidquery.serializer import StringSerializer
-        >>> StringSerializer().serialize(PostgreSql, "hi")
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> from rapidquery.serializers import StringSerializer
+        >>> StringSerializer().serialize(PostgreSQL(), "hi")
         "E'hi'"
     """
 
@@ -52,9 +52,9 @@ class IntegerSerializer(Serializer[int]):
     `bool` is rejected so `True` is not written as `1` by this serializer.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.serializer import IntegerSerializer
-        >>> IntegerSerializer().serialize(Sqlite, 7)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.serializers import IntegerSerializer
+        >>> IntegerSerializer().serialize(SQLite(), 7)
         '7'
     """
 
@@ -70,9 +70,9 @@ class FloatSerializer(Serializer[int | float | decimal.Decimal]):
     Non-finite floats are rejected. Strings are not accepted.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.serializer import FloatSerializer
-        >>> FloatSerializer().serialize(Sqlite, 1.0)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.serializers import FloatSerializer
+        >>> FloatSerializer().serialize(SQLite(), 1.0)
         '1.0'
     """
 
@@ -88,9 +88,9 @@ class BooleanSerializer(Serializer[bool]):
     Only `bool` is accepted.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
-        >>> from rapidquery.serializer import BooleanSerializer
-        >>> BooleanSerializer().serialize(PostgreSql, True)
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> from rapidquery.serializers import BooleanSerializer
+        >>> BooleanSerializer().serialize(PostgreSQL(), True)
         'TRUE'
     """
 
@@ -106,9 +106,9 @@ class StringSerializer(Serializer[str | enum.Enum]):
     `str`. The dialect chooses the quotes and the escape rules.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.serializer import StringSerializer
-        >>> StringSerializer().serialize(Sqlite, "hi")
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.serializers import StringSerializer
+        >>> StringSerializer().serialize(SQLite(), "hi")
         "'hi'"
     """
 
@@ -125,9 +125,9 @@ class UuidSerializer(Serializer[uuid.UUID | str]):
 
     Examples:
         >>> import uuid
-        >>> from rapidquery.dialect import PostgreSql
-        >>> from rapidquery.serializer import UuidSerializer
-        >>> UuidSerializer().serialize(PostgreSql, uuid.UUID(int=0))
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> from rapidquery.serializers import UuidSerializer
+        >>> UuidSerializer().serialize(PostgreSQL(), uuid.UUID(int=0))
         "E'00000000-0000-0000-0000-000000000000'::uuid"
     """
 
@@ -143,9 +143,9 @@ class BytesSerializer(Serializer[bytes]):
     The dialect chooses `X'…'`, `\\x…::bytea`, or a conversion function.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
-        >>> from rapidquery.serializer import BytesSerializer
-        >>> BytesSerializer().serialize(PostgreSql, b"A")
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> from rapidquery.serializers import BytesSerializer
+        >>> BytesSerializer().serialize(PostgreSQL(), b"A")
         "'\\\\x41'::bytea"
     """
 
@@ -158,9 +158,9 @@ class BitSerializer(Serializer[int]):
     Bit-string literal for integers.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
-        >>> from rapidquery.serializer import BitSerializer
-        >>> BitSerializer().serialize(PostgreSql, 5)
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> from rapidquery.serializers import BitSerializer
+        >>> BitSerializer().serialize(PostgreSQL(), 5)
         "B'101'"
     """
 
@@ -177,9 +177,9 @@ class JsonSerializer(Serializer[typing.Any]):
     is then wrapped as a quoted literal, `JSON '…'`, or `PARSE_JSON('…')`.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.serializer import JSONSerializer
-        >>> JSONSerializer().serialize(Sqlite, {"a": 1})
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.serializers import JsonSerializer
+        >>> JsonSerializer().serialize(SQLite(), {"a": 1})
         '\\'{"a":1}\\''
     """
 
@@ -196,9 +196,9 @@ class DateSerializer(Serializer[datetime.date]):
 
     Examples:
         >>> import datetime
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.serializer import DateSerializer
-        >>> DateSerializer().serialize(Sqlite, datetime.date(2020, 1, 2))
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.serializers import DateSerializer
+        >>> DateSerializer().serialize(SQLite(), datetime.date(2020, 1, 2))
         "'2020-01-02'"
     """
 
@@ -214,9 +214,9 @@ class TimeSerializer(Serializer[datetime.time]):
 
     Examples:
         >>> import datetime
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.serializer import TimeSerializer
-        >>> TimeSerializer().serialize(Sqlite, datetime.time(1, 2, 3))
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.serializers import TimeSerializer
+        >>> TimeSerializer().serialize(SQLite(), datetime.time(1, 2, 3))
         "'01:02:03'"
     """
 
@@ -235,10 +235,10 @@ class DatetimeSerializer(Serializer[datetime.datetime | int | float]):
 
     Examples:
         >>> import datetime
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.serializer import DatetimeSerializer
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.serializers import DatetimeSerializer
         >>> value = datetime.datetime(2020, 1, 2, 3, 4, 5)
-        >>> DatetimeSerializer().serialize(Sqlite, value)
+        >>> DatetimeSerializer().serialize(SQLite(), value)
         "'2020-01-02 03:04:05'"
     """
 
@@ -255,9 +255,9 @@ class UnspecifiedSerializer(Serializer[typing.Any]):
     that come from outside the program.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.serializer import UnspecifiedSerializer
-        >>> UnspecifiedSerializer().serialize(Sqlite, 1)
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.serializers import UnspecifiedSerializer
+        >>> UnspecifiedSerializer().serialize(SQLite(), 1)
         '1'
     """
 
@@ -274,9 +274,9 @@ class ArraySerializer(Serializer[list[_T] | tuple[_T, ...]]):
     raise.
 
     Examples:
-        >>> from rapidquery.dialect import PostgreSql
-        >>> from rapidquery.serializer import ArraySerializer, IntegerSerializer
-        >>> ArraySerializer(IntegerSerializer()).serialize(PostgreSql, [1, 2])
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> from rapidquery.serializers import ArraySerializer, IntegerSerializer
+        >>> ArraySerializer(IntegerSerializer()).serialize(PostgreSQL(), [1, 2])
         'ARRAY[1, 2]'
     """
 
@@ -302,10 +302,10 @@ class CustomSerializer(Serializer[_T]):
     text is inserted as-is, with no extra quoting.
 
     Examples:
-        >>> from rapidquery.dialect import Sqlite
-        >>> from rapidquery.serializer import CustomSerializer
+        >>> from rapidquery.dialects import SQLite
+        >>> from rapidquery.serializers import CustomSerializer
         >>> serializer = CustomSerializer(lambda _dialect, value: str(value))
-        >>> serializer.serialize(Sqlite, 3)
+        >>> serializer.serialize(SQLite(), 3)
         '3'
     """
 
