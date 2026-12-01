@@ -14,7 +14,12 @@ impl From<error::DialectError> for pyo3::PyErr {
 
 impl From<error::RenderError> for pyo3::PyErr {
     fn from(err: error::RenderError) -> Self {
-        pyo3::exceptions::PyNotImplementedError::new_err(err.to_string())
+        match err {
+            error::RenderError::InvalidCustomTemplate { .. } => {
+                pyo3::exceptions::PyValueError::new_err(err.to_string())
+            }
+            _ => pyo3::exceptions::PyNotImplementedError::new_err(err.to_string()),
+        }
     }
 }
 

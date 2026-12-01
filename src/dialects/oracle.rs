@@ -121,6 +121,7 @@ impl abc::DialectExt for Oracle {
             crate::ast::expr::BinaryOperator::StringConcat => {
                 abc::BinaryOperatorSyntax::Function("CONCAT")
             }
+            crate::ast::expr::BinaryOperator::Mod => abc::BinaryOperatorSyntax::Function("MOD"),
             _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),
         }
     }

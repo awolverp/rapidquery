@@ -100,7 +100,7 @@ pub enum BinaryOperator {
     Mod,
     #[strum(serialize = "=")]
     Eq,
-    #[strum(serialize = "<>", serialize = "!=")]
+    #[strum(serialize = "!=", serialize = "<>")]
     NotEq,
     #[strum(serialize = "<")]
     Lt,

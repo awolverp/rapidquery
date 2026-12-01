@@ -881,7 +881,8 @@ class Like(Expr):
 
         Args:
             expr: Tested expression.
-            pattern: One pattern, or a list or tuple of patterns for `ANY`.
+            pattern: One pattern, or a sequence of patterns for `ANY` (for 1-length sequence,
+                     `Like` takes the first item and uses it as one pattern).
             negated: Negate the match.
             case_sensitive: When false, render the dialect's case-insensitive form.
             escape: One escape character, or `None` to omit ``ESCAPE``. ``ESCAPE`` is
@@ -909,18 +910,16 @@ class Like(Expr):
 
 @final
 class Cast(Expr):
-    """`CAST`, `TRY_CAST`, or PostgreSQL-style `::`.
+    """`CAST` expression. Uses `::` shorthand when dialect supported it.
 
     Use this to name the result type. The type string is a SQL type name, not
-    a quoted identifier. `TRY_CAST` is rewritten to the dialect's spelling,
-    such as `SAFE_CAST`, or rejected when the dialect has no try-cast.
-    `kind="::"` renders only when the dialect allows that operator.
+    a quoted identifier.
 
     Examples:
         >>> from rapidquery.dialects import PostgreSQL
         >>> from rapidquery.expr import Cast, Ident
         >>> Cast(Ident("id"), "int").to_sql(PostgreSQL())
-        'CAST("id" AS INT)'
+        "id"::int
     """
 
     def __new__(
@@ -928,8 +927,6 @@ class Cast(Expr):
         expr: _IntoExprLiteral,
         data_type_name: str,
         /,
-        *,
-        kind: typing.Literal["CAST", "TRY_CAST", "::"] | str = "CAST",
     ) -> Self:
         """
         Build a cast.
@@ -937,22 +934,13 @@ class Cast(Expr):
         Args:
             expr: Input expression.
             data_type_name: SQL type name, such as `"int"` or `"varchar(16)"`.
-            kind: `CAST`, `TRY_CAST`, or `::`. ``TRY_CAST`` is not supported by
-                  Hive, MySQL, Oracle, PostgreSQL, SQLite. ``::`` is supported
-                  by Databricks, DuckDB, PostgreSQL, Redshift, Snowflake, Spark.
-
-        Raises:
-            ValueError: `kind` is not one of those three spellings.
         """
 
     def get_expr(self) -> Expr:
         """The input expression."""
 
     def get_data_type_name(self) -> str:
-        """The SQL type name, in the spelling that will be written."""
-
-    def get_kind(self) -> typing.Literal["CAST", "TRY_CAST", "::"]:
-        """`CAST`, `TRY_CAST`, or `::`."""
+        """The SQL type name."""
 
 @final
 class Trim(Expr):
@@ -1042,7 +1030,7 @@ class Case(Expr):
     def get_operand(self) -> Expr | None:
         """The `CASE` operand, or `None` for a searched `CASE`."""
 
-    def get_when_list(self) -> tuple[tuple[Expr, Expr], ...]:
+    def get_when(self) -> tuple[tuple[Expr, Expr], ...]:
         """`(WHEN, THEN)` pairs, in order."""
 
     def get_else(self) -> Expr | None:

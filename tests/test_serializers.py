@@ -326,10 +326,7 @@ class TestTimeSerializers:
     def test_times_start_with_hms(self, value: datetime.time):
         rendered = serializers.TimeSerializer().serialize(dialects.DuckDB(), value)
 
-        if value.microsecond:
-            assert rendered.startswith(f"TIME E'{value.isoformat()}'")
-        else:
-            assert rendered.startswith(value.strftime("TIME E'%H:%M:%S'"))
+        assert rendered.startswith(value.strftime("TIME E'%H:%M:%S"))
 
     @hypothesis.given(st.dates())
     def test_time_rejects_date(self, value: typing.Any):

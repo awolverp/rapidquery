@@ -154,9 +154,9 @@ impl super::WriteSQL for expr::Binary {
 
                 out.write_str(x);
                 out.write('(');
-                write_operand(&self.left, dialect, out, prec, true)?;
+                write_operand(&self.left, dialect, out, prec, false)?;
                 out.write(',');
-                write_operand(&self.right, dialect, out, prec, true)?;
+                write_operand(&self.right, dialect, out, prec, false)?;
                 out.write(')');
                 Ok(())
             }
@@ -198,8 +198,8 @@ impl super::WriteSQL for expr::Function {
 
         let (null_treatment_inside_paren, null_treatment_postfix): (Option<&str>, Option<&str>) =
             match (self.null_treatment, config.null_treatment) {
-                (Some(x), dialects::abc::NullTreatment::InsideParens) => (None, Some(x.into())),
-                (Some(x), dialects::abc::NullTreatment::Postfix) => (Some(x.into()), None),
+                (Some(x), dialects::abc::NullTreatment::Postfix) => (None, Some(x.into())),
+                (Some(x), dialects::abc::NullTreatment::InsideParens) => (Some(x.into()), None),
                 (
                     Some(expr::NullTreatment::RespectNulls),
                     dialects::abc::NullTreatment::Unsupported,
@@ -391,12 +391,11 @@ impl super::WriteSQL for expr::IsIn {
 
         write_operand(&self.expr, dialect, out, self.precedence(), false)?;
         if self.negated {
-            out.write_str(" NOT IN (");
+            out.write_str(" NOT IN ");
         } else {
-            out.write_str(" IN (");
+            out.write_str(" IN ");
         }
         write_operand(&self.list, dialect, out, self.precedence(), false)?;
-        out.write(')');
 
         out.write(')');
 
@@ -443,7 +442,14 @@ impl super::WriteSQL for expr::Cast {
         dialect: &dialects::Dialect,
         out: &mut W,
     ) -> Result<(), Self::Error> {
-        let paren_required = !matches!(&*self.expr, expr::ExprData::Value(..));
+        let paren_required = !matches!(
+            &*self.expr,
+            expr::ExprData::Value(..)
+                | expr::ExprData::Ident(..)
+                | expr::ExprData::Function(..)
+                | expr::ExprData::Tuple(..)
+        );
+
         let config = dialect.config();
 
         if matches!(config.cast_syntax, dialects::abc::CastSyntax::CastFunction) {

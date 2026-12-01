@@ -622,6 +622,24 @@ impl PyCase {
     }
 }
 
+#[inline(always)]
+fn normalize_like_pattern(pattern: expr::Expr) -> pyo3::PyResult<expr::LikePatternKind> {
+    match pattern.as_ref() {
+        expr::ExprData::Tuple(v) => {
+            if v.0.is_empty() {
+                Err(pyo3::exceptions::PyValueError::new_err(
+                    "At least one pattern is required for LIKE ANY",
+                ))
+            } else if v.0.len() == 1 {
+                Ok(expr::LikePatternKind::One(v.0[0].clone()))
+            } else {
+                Ok(expr::LikePatternKind::Any(v.0.clone()))
+            }
+        }
+        _ => Ok(expr::LikePatternKind::One(pattern)),
+    }
+}
+
 #[pyo3::pymethods]
 impl PyLike {
     #[new]
@@ -632,14 +650,15 @@ impl PyLike {
         escape: Option<char>,
         negated: bool,
         case_insensitive: bool,
-    ) -> pyo3::PyClassInitializer<Self> {
-        let pattern = match pattern.0.as_ref() {
-            expr::ExprData::Tuple(v) => expr::LikePatternKind::Any(v.0.clone()),
-            _ => expr::LikePatternKind::One(pattern.0),
+    ) -> pyo3::PyResult<pyo3::PyClassInitializer<Self>> {
+        let val = expr::Like {
+            case_insensitive,
+            negated,
+            expr: expr.0,
+            pattern: normalize_like_pattern(pattern.0)?,
+            escape,
         };
-
-        let val = expr::Like { case_insensitive, negated, expr: expr.0, pattern, escape };
-        pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self)
+        Ok(pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self))
     }
 
     fn get_expr(slf: pyo3::PyRef<'_, Self>) -> expr::Expr {
@@ -1106,7 +1125,7 @@ impl PyExpr {
 
     /// e.g. `a NOT IN (b, c, ...)`
     fn is_not_in(&self, list: from_pyobject::IntoExpr<false, true>) -> expr::Expr {
-        expr::Expr::new(expr::IsIn { expr: self.0.clone(), negated: false, list: list.0 })
+        expr::Expr::new(expr::IsIn { expr: self.0.clone(), negated: true, list: list.0 })
     }
 
     // ===== Like =====
@@ -1118,16 +1137,15 @@ impl PyExpr {
         pattern: from_pyobject::IntoExpr<false, true>,
         escape: Option<char>,
         case_insensitive: bool,
-    ) -> expr::Expr {
-        let pattern = match pattern.0.as_ref() {
-            expr::ExprData::Tuple(v) => expr::LikePatternKind::Any(v.0.clone()),
-            _ => expr::LikePatternKind::One(pattern.0),
+    ) -> pyo3::PyResult<expr::Expr> {
+        let val = expr::Like {
+            case_insensitive,
+            negated: false,
+            expr: self.0.clone(),
+            pattern: normalize_like_pattern(pattern.0)?,
+            escape,
         };
-
-        let val =
-            expr::Like { case_insensitive, negated: false, expr: self.0.clone(), pattern, escape };
-
-        expr::Expr::new(val)
+        Ok(expr::Expr::new(val))
     }
 
     /// e.g. `a NOT LIKE 'a%'`
@@ -1137,16 +1155,15 @@ impl PyExpr {
         pattern: from_pyobject::IntoExpr<false, true>,
         escape: Option<char>,
         case_insensitive: bool,
-    ) -> expr::Expr {
-        let pattern = match pattern.0.as_ref() {
-            expr::ExprData::Tuple(v) => expr::LikePatternKind::Any(v.0.clone()),
-            _ => expr::LikePatternKind::One(pattern.0),
+    ) -> pyo3::PyResult<expr::Expr> {
+        let val = expr::Like {
+            case_insensitive,
+            negated: true,
+            expr: self.0.clone(),
+            pattern: normalize_like_pattern(pattern.0)?,
+            escape,
         };
-
-        let val =
-            expr::Like { case_insensitive, negated: true, expr: self.0.clone(), pattern, escape };
-
-        expr::Expr::new(val)
+        Ok(expr::Expr::new(val))
     }
 
     // ===== Cast =====
