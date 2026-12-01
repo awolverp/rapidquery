@@ -207,6 +207,7 @@ impl super::WriteSQL for expr::Function {
                     // dialects repect NULLs be default when `NullTreatment` is not supported
                     (None, None)
                 }
+                (None, _) => (None, None),
                 _ => {
                     return Err(
                         error::RenderError::unsupported_feature("Function.null_treatment").into()

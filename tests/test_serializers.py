@@ -327,7 +327,7 @@ class TestTimeSerializers:
         rendered = serializers.TimeSerializer().serialize(dialects.DuckDB(), value)
 
         if value.microsecond:
-            assert rendered.startswith(value.strftime("TIME E'%H:%M:%S.%f'").rstrip("0"))
+            assert rendered.startswith(f"TIME E'{value.isoformat()}'")
         else:
             assert rendered.startswith(value.strftime("TIME E'%H:%M:%S'"))
 

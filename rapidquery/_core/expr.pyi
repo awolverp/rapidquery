@@ -597,12 +597,12 @@ class Unary(Expr):
         'NOT "active"'
     """
 
-    def __new__(cls, operator: typing.Literal["NOT", "+", "-", "~"] | str, expr: _IntoExprLiteral, /) -> Self:
+    def __new__(cls, operator: typing.Literal["NOT", "!", "+", "-", "~"] | str, expr: _IntoExprLiteral, /) -> Self:
         """
         Build a prefix operation.
 
         Args:
-            operator: `NOT`, `+`, `-`, or `~`. Case is ignored for `NOT`.
+            operator: `NOT`, `!` (converts to `NOT`) `+`, `-`, or `~`. Case is ignored for `NOT`.
             expr: The operand. A string becomes a literal.
 
         Raises:

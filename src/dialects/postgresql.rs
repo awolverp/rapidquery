@@ -66,9 +66,9 @@ impl abc::DialectExt for PostgreSQL {
     #[inline]
     fn tuple_tokens<'a>(&'a self, select_columns: bool) -> crate::dialects::abc::TupleTokens<'a> {
         if select_columns {
-            abc::TupleTokens { min_length: 0, start: "ROW(", end: "(" }
+            abc::TupleTokens { min_length: 0, start: "ROW(", end: ")" }
         } else {
-            abc::TupleTokens { min_length: 1, start: "(", end: "(" }
+            abc::TupleTokens { min_length: 1, start: "(", end: ")" }
         }
     }
 
