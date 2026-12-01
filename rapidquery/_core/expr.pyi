@@ -16,28 +16,29 @@ _IntoIdent: typing.TypeAlias = (
     str | Unquote | Ident | Asterisk | type[Asterisk] | _IdentClassVarProtocol | _IdentPropertyProtocol
 )
 
-_IntoExprLiteral: typing.TypeAlias = object
-"""Expr extractor.
+class _DataTypeClassVarProtocol(typing.Protocol):
+    __data_type__: str
 
-- A bare `str` becomes a `Value`, not a name.
+class _DataTypePropertyProtocol(typing.Protocol):
+    @property
+    def __data_type__(self) -> str: ...
+
+_IntoDataType: typing.TypeAlias = str | _DataTypeClassVarProtocol | _DataTypePropertyProtocol
+
+_IntoExprLiteral: typing.TypeAlias = str | object
+"""- A bare `str` becomes a `Value`, not a name.
 - A bare `tuple` becomes a `Tuple`."""
 
-_IntoExprIdent: typing.TypeAlias = object
-"""Expr extractor.
-
-- A bare `str` becomes a `Value`, not a name.
+_IntoExprIdent: typing.TypeAlias = str | object
+"""- A bare `str` becomes a `Value`, not a name.
 - A bare `tuple` becomes a `Tuple`."""
 
-_IntoExprListLiteral: typing.TypeAlias = object
-"""Expr extractor.
-
-- A bare `str` becomes a `Value`, not a name.
+_IntoExprListLiteral: typing.TypeAlias = str | object
+"""- A bare `str` becomes a `Value`, not a name.
 - A bare `tuple`, `list` or `set` become a `Tuple`."""
 
-_IntoExprListIdent: typing.TypeAlias = object
-"""Expr extractor.
-
-- A bare `str` becomes a `Ident`, not a value.
+_IntoExprListIdent: typing.TypeAlias = str | object
+"""- A bare `str` becomes a `Ident`, not a value.
 - A bare `tuple`, `list` or `set` become a `Tuple`."""
 
 class Expr:
@@ -93,12 +94,6 @@ class Expr:
             NotImplementedError: The dialect cannot render this construct.
             ValueError: A `CustomExpr` template has a different number of `{}`
                 slots than arguments.
-
-        Examples:
-            >>> from rapidquery.dialects import PostgreSQL
-            >>> from rapidquery.expr import Value
-            >>> Value(1).prepare(PostgreSQL)
-            ('$1', (1,))
         """
 
     def __add__(self, other: _IntoExprLiteral, /) -> Binary:
@@ -309,7 +304,7 @@ class Expr:
             ValueError: ``escape`` is not one character.
         """
 
-    def cast_as(self, data_type_name: str, /) -> Cast:
+    def cast_as(self, data_type_name: _IntoDataType, /) -> Cast:
         """SQL ``CAST(self AS data_type_name)``."""
 
     def trim(
@@ -925,7 +920,7 @@ class Cast(Expr):
     def __new__(
         cls,
         expr: _IntoExprLiteral,
-        data_type_name: str,
+        data_type_name: _IntoDataType,
         /,
     ) -> Self:
         """
