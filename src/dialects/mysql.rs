@@ -56,11 +56,7 @@ impl abc::DialectExt for MySQL {
     }
 
     #[inline(always)]
-    fn write_bits<W: RqWrite>(
-        &self,
-        writer: &mut W,
-        bits: i64,
-    ) -> Result<(), crate::error::DialectError> {
+    fn write_bits<W: RqWrite>(&self, writer: &mut W, bits: i64) -> crate::error::Result<()> {
         writer.write_fmt(format_args!("{bits:#b}"));
         Ok(())
     }

@@ -1,10 +1,10 @@
 use crate::ast::data_type;
-
 use crate::dialects;
 use crate::dialects::DialectExt;
+use crate::error;
 
 impl super::WriteSQL for data_type::DataType {
-    type Error = crate::error::RenderError;
+    type Error = error::Error;
 
     fn write_sql<W: super::SQLWriter>(
         &self,
@@ -22,9 +22,9 @@ impl super::WriteSQL for data_type::DataType {
                 out.write_str(x.as_str());
                 Ok(())
             }
-            dialects::abc::DataTypeResult::Unsupported => {
-                Err(crate::error::RenderError::unsupported_data_type(raw))
-            }
+            dialects::abc::DataTypeResult::Unsupported => Err(error::Error::write_sql_error(
+                format!("{raw} data type is not supported by this dialect"),
+            )),
         }
     }
 }

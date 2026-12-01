@@ -30,12 +30,12 @@ impl Serialize for ValueSerializer {
 
         unsafe {
             match self {
-                Self::Integer => functions::write_integer(py, ptr, out).map_err(Into::into),
-                Self::Float => functions::write_float(py, ptr, out).map_err(Into::into),
-                Self::Boolean => functions::write_bool(py, ptr, dialect, out).map_err(Into::into),
-                Self::String => functions::write_str(py, ptr, dialect, out).map_err(Into::into),
+                Self::Integer => functions::write_integer(py, ptr, out),
+                Self::Float => functions::write_float(py, ptr, out),
+                Self::Boolean => functions::write_bool(py, ptr, dialect, out),
+                Self::String => functions::write_str(py, ptr, dialect, out),
                 Self::Uuid => functions::write_uuid(py, ptr, dialect, out),
-                Self::Bytes => functions::write_bytes(py, ptr, dialect, out).map_err(Into::into),
+                Self::Bytes => functions::write_bytes(py, ptr, dialect, out),
                 Self::Bit => functions::write_bit(py, ptr, dialect, out),
                 Self::Json => functions::write_json(py, ptr, dialect, out).map_err(Into::into),
                 Self::Date => functions::write_date(py, ptr, dialect, out),
@@ -49,9 +49,7 @@ impl Serialize for ValueSerializer {
                 Self::Array(element) => {
                     functions::write_array(py, ptr, dialect, element.as_ref(), out)
                 }
-                Self::Custom(s) => {
-                    functions::write_custom(py, ptr, dialect, s, object, out).map_err(Into::into)
-                }
+                Self::Custom(s) => functions::write_custom(py, ptr, dialect, s, object, out),
             }
         }
     }

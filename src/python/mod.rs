@@ -8,6 +8,18 @@ pub mod serializers;
 
 // Python modules
 
+#[pyo3::pymodule(name = "exceptions", gil_used = false)]
+pub mod exceptions_mod {
+    use super::error;
+
+    #[pymodule_export]
+    use error::RapidqueryError;
+    #[pymodule_export]
+    use error::SerializeError;
+    #[pymodule_export]
+    use error::WriteSQLError;
+}
+
 #[pyo3::pymodule(name = "dialects", gil_used = false)]
 pub mod dialects_mod {
     use super::dialects;

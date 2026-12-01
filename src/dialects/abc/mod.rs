@@ -126,8 +126,8 @@ pub trait DialectExt {
         &self,
         writer: &mut W,
         bits: i64,
-    ) -> Result<(), crate::error::DialectError> {
-        Err(error::DialectError::unsupported_literal("bit"))
+    ) -> crate::error::Result<()> {
+        Err(error::Error::write_sql_error("bit literals are not supported by this dialect"))
     }
 
     /// Write literal value of different types of datetime/time/date.
@@ -136,7 +136,7 @@ pub trait DialectExt {
         &self,
         writer: &mut W,
         value: crate::dialects::abc::ChronoType,
-    ) -> Result<(), crate::error::DialectError> {
+    ) -> crate::error::Result<()> {
         match value {
             ChronoType::Time(v) => {
                 let value = v.format("%H:%M:%S%.f").to_string();

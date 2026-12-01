@@ -66,11 +66,7 @@ impl abc::DialectExt for MsSQL {
     }
 
     #[inline]
-    fn write_bits<W: RqWrite>(
-        &self,
-        writer: &mut W,
-        bits: i64,
-    ) -> Result<(), crate::error::DialectError> {
+    fn write_bits<W: RqWrite>(&self, writer: &mut W, bits: i64) -> crate::error::Result<()> {
         if bits == 1 {
             writer.write('1');
             Ok(())
@@ -78,10 +74,7 @@ impl abc::DialectExt for MsSQL {
             writer.write('0');
             Ok(())
         } else {
-            Err(crate::error::DialectError::unsupported_literal_with_hint(
-                "multi-bits",
-                "mssql only supports 1 or 0 for bit literals",
-            ))
+            Err(crate::error::Error::write_sql_error("mssql only supports 1 or 0 for bit literals"))
         }
     }
 

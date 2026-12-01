@@ -48,11 +48,7 @@ impl abc::DialectExt for DuckDB {
     }
 
     #[inline(always)]
-    fn write_bits<W: RqWrite>(
-        &self,
-        writer: &mut W,
-        bits: i64,
-    ) -> Result<(), crate::error::DialectError> {
+    fn write_bits<W: RqWrite>(&self, writer: &mut W, bits: i64) -> crate::error::Result<()> {
         writer.write_fmt(format_args!("B'{bits:b}'"));
         Ok(())
     }
@@ -62,7 +58,7 @@ impl abc::DialectExt for DuckDB {
         &self,
         writer: &mut W,
         value: abc::ChronoType,
-    ) -> Result<(), crate::error::DialectError> {
+    ) -> crate::error::Result<()> {
         match value {
             abc::ChronoType::Time(v) => {
                 let value = v.format("%H:%M:%S%.f").to_string();

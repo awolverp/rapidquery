@@ -6,38 +6,65 @@ use rapidquery_internal::pyutils;
 use crate::ast;
 use crate::error;
 
-/// Extract [`data_type::DataType`] from Python `str` or `__data_type__` protocol
+/// Extract [`ast::data_type::DataType`] from Python `str` or `__data_type__` protocol.
 pub struct IntoDataType(pub ast::data_type::DataType);
 
 /// Expression extracted from Python.
 ///
-/// - When `PREFER_IDENT` is `true`, A bare `str` will become an `Ident`.
-/// - When `PREFER_TUPLE` is `true`, A bare `list` and `set` will become a `Tuple`.
+/// - When `PREFER_IDENT` is `true`, a bare `str` will become an `Ident`.
+/// - When `PREFER_TUPLE` is `true`, a bare `list` or `set` will become a `Tuple`.
 ///
 /// Use this for arguments where a string is data. Identifiers still pass through
-/// as identifiers. The wrapped node is [`ExprInner`].
+/// as identifiers.
 pub struct IntoExpr<const PREFER_IDENT: bool = false, const PREFER_TUPLE: bool = false>(
     pub ast::expr::Expr,
 );
 
-/// Native [`Ident`] extracted from a Python identifier argument.
+/// Native [`ast::expr::Ident`] extracted from a Python identifier argument.
 ///
 /// Accepts `Ident`, one quoted `str` (including `"*"`), `Unquote`, `Asterisk`,
 /// and `type[Asterisk]`. Sequences are rejected.
 pub struct IntoIdent(pub ast::expr::Ident);
 
-/// Tries to convert `str` into `T` using [`std::str::FromStr`]
+/// Tries to convert `str` into `T` using [`std::str::FromStr`].
 pub struct IntoFromStr<T: std::str::FromStr>(pub T);
 
-impl<'a, 'py> pyo3::FromPyObject<'a, 'py> for IntoDataType {
-    type Error = error::ExtractError;
+/// # Safety
+/// `ptr` must be a live, non-null borrowed Python object with the GIL held.
+#[cold]
+#[inline(never)]
+unsafe fn type_mismatch(
+    py: pyo3::Python<'_>,
+    ptr: *mut pyo3::ffi::PyObject,
+    expected: &'static str,
+) -> error::Error {
+    let got = unsafe { pyutils::get_type_name(py, ptr) };
+    error::Error::type_error(format!("expected {expected}, got {got}"))
+}
 
-    fn extract(
-        obj: pyo3::prelude::Borrowed<'a, 'py, pyo3::prelude::PyAny>,
-    ) -> Result<Self, Self::Error> {
+/// # Safety
+/// `ptr` must be a live, non-null borrowed Python object with the GIL held.
+#[cold]
+#[inline(never)]
+unsafe fn protocol_type_mismatch(
+    py: pyo3::Python<'_>,
+    ptr: *mut pyo3::ffi::PyObject,
+    attribute: &'static str,
+    expected: &'static str,
+) -> error::Error {
+    let got = unsafe { pyutils::get_type_name(py, ptr) };
+    error::Error::type_error(format!("we expects {expected} from {attribute} protocol, got {got}"))
+}
+
+impl<'a, 'py> pyo3::FromPyObject<'a, 'py> for IntoDataType {
+    type Error = error::Error;
+
+    fn extract(obj: pyo3::prelude::Borrowed<'a, 'py, pyo3::PyAny>) -> error::Result<Self> {
+        let ptr = obj.as_ptr();
+
         unsafe {
-            if pyo3::ffi::PyUnicode_Check(obj.as_ptr()) == 1 {
-                let buf = pyutils::borrow_py_str_buffer(obj.py(), obj.as_ptr())?;
+            if pyo3::ffi::PyUnicode_Check(ptr) == 1 {
+                let buf = pyutils::borrow_py_str_buffer(obj.py(), ptr)?;
                 return Ok(Self(ast::data_type::DataType::from(buf)));
             }
         }
@@ -49,17 +76,16 @@ impl<'a, 'py> pyo3::FromPyObject<'a, 'py> for IntoDataType {
                 let buf = pyutils::borrow_py_str_buffer(protocol.py(), protocol.as_ptr())?;
                 return Ok(Self(ast::data_type::DataType::from(buf)));
             } else {
-                return Err(
-                    error::ExtractError::protocol_type_mismatch(
-                        "__data_type__", "str", pyutils::get_type_name(protocol.py(), protocol.as_ptr())
-                    )
-                );
+                return Err(protocol_type_mismatch(
+                    protocol.py(),
+                    protocol.as_ptr(),
+                    "__data_type__",
+                    "str",
+                ));
             }
         }
 
-        Err(error::ExtractError::type_mismatch("str", unsafe {
-            pyutils::get_type_name(obj.py(), obj.as_ptr())
-        }))
+        Err(unsafe { type_mismatch(obj.py(), ptr, "str") })
     }
 }
 
@@ -74,11 +100,23 @@ unsafe fn is_asterisk(obj: *mut pyo3::ffi::PyObject) -> bool {
     type_ptr == crate::typeref::ASTERISK_TYPE
 }
 
+fn extract_tuple_from_iter<'py>(
+    len: usize,
+    iter: impl Iterator<Item = pyo3::Bound<'py, pyo3::PyAny>>,
+    prefer_ident: bool,
+) -> error::Result<ast::expr::Expr> {
+    let mut items = Vec::with_capacity(len);
+    for item in iter {
+        items.push(extract_expr(item.as_borrowed(), prefer_ident, false)?);
+    }
+    Ok(ast::expr::Expr::new(ast::expr::Tuple(items)))
+}
+
 fn extract_expr(
-    obj: pyo3::prelude::Borrowed<'_, '_, pyo3::prelude::PyAny>,
+    obj: pyo3::prelude::Borrowed<'_, '_, pyo3::PyAny>,
     prefer_ident: bool,
     prefer_tuple: bool,
-) -> Result<ast::expr::Expr, error::Error> {
+) -> error::Result<ast::expr::Expr> {
     let ptr = obj.as_ptr();
 
     unsafe {
@@ -90,7 +128,6 @@ fn extract_expr(
         if crate::typeref::check_exact(ptr, crate::typeref::UNQUOTE_TYPE) {
             let unquote = obj.cast_unchecked::<super::expr::PyUnquote>();
             let part = ast::expr::IdentPart::unquoted(unquote.get().0.as_str())?;
-
             return Ok(ast::expr::Expr::new(ast::expr::Ident::from(part)));
         }
 
@@ -103,11 +140,9 @@ fn extract_expr(
         if pyo3::ffi::PyUnicode_CheckExact(ptr) == 1 {
             let s = pyutils::borrow_py_str_buffer(obj.py(), ptr)?;
 
-            // a bare `str` becomes [`ExprInner::Ident`] if `prefer_ident`
+            // A bare `str` becomes `Ident` when `prefer_ident` is enabled.
             if prefer_ident {
-                let inner = ast::expr::Ident::from_str(s)?;
-
-                return Ok(ast::expr::Expr::new(inner));
+                return ast::expr::Ident::from_str(s).map(ast::expr::Expr::new);
             }
 
             let val = ast::expr::Value {
@@ -121,39 +156,23 @@ fn extract_expr(
             use pyo3::types::PyTupleMethods;
 
             let tuple = obj.cast_unchecked::<pyo3::types::PyTuple>();
-            let mut items = Vec::with_capacity(tuple.len());
-
-            for item in tuple.iter() {
-                items.push(extract_expr(item.as_borrowed(), prefer_ident, false)?);
-            }
-
-            return Ok(ast::expr::Expr::new(ast::expr::Tuple(items)));
+            return extract_tuple_from_iter(tuple.len(), tuple.iter(), prefer_ident);
         }
 
-        if prefer_tuple && pyo3::ffi::PyList_CheckExact(ptr) == 1 {
-            use pyo3::types::PyListMethods;
+        if prefer_tuple {
+            if pyo3::ffi::PyList_CheckExact(ptr) == 1 {
+                use pyo3::types::PyListMethods;
 
-            let tuple = obj.cast_unchecked::<pyo3::types::PyList>();
-            let mut items = Vec::with_capacity(tuple.len());
-
-            for item in tuple.iter() {
-                items.push(extract_expr(item.as_borrowed(), prefer_ident, false)?);
+                let list = obj.cast_unchecked::<pyo3::types::PyList>();
+                return extract_tuple_from_iter(list.len(), list.iter(), prefer_ident);
             }
 
-            return Ok(ast::expr::Expr::new(ast::expr::Tuple(items)));
-        }
+            if pyo3::ffi::PySet_CheckExact(ptr) == 1 {
+                use pyo3::types::PySetMethods;
 
-        if prefer_tuple && pyo3::ffi::PySet_CheckExact(ptr) == 1 {
-            use pyo3::types::PySetMethods;
-
-            let tuple = obj.cast_unchecked::<pyo3::types::PySet>();
-            let mut items = Vec::with_capacity(tuple.len());
-
-            for item in tuple.iter() {
-                items.push(extract_expr(item.as_borrowed(), prefer_ident, false)?);
+                let set = obj.cast_unchecked::<pyo3::types::PySet>();
+                return extract_tuple_from_iter(set.len(), set.iter(), prefer_ident);
             }
-
-            return Ok(ast::expr::Expr::new(ast::expr::Tuple(items)));
         }
     }
 
@@ -164,11 +183,12 @@ fn extract_expr(
             let expr = protocol.cast_into_unchecked::<super::expr::PyExpr>();
             return Ok(expr.get().as_ref().clone());
         } else {
-            return Err(
-                error::ExtractError::protocol_type_mismatch(
-                    "__expr__", "Expr", pyutils::get_type_name(protocol.py(), protocol.as_ptr())
-                ).into()
-            );
+            return Err(protocol_type_mismatch(
+                protocol.py(),
+                protocol.as_ptr(),
+                "__expr__",
+                "Expr",
+            ));
         }
     }
 
@@ -184,10 +204,10 @@ pub enum ExtractedIdentArgument {
     Part(ast::expr::IdentPart),
 }
 
-/// Hot-path extract: `str` first, then Ident / Unquote / Asterisk.
+/// Hot-path extract: `str` first, then `Ident` / `Unquote` / `Asterisk`.
 pub fn extract_ident_argument(
-    obj: pyo3::prelude::Borrowed<'_, '_, pyo3::prelude::PyAny>,
-) -> Result<ExtractedIdentArgument, error::Error> {
+    obj: pyo3::prelude::Borrowed<'_, '_, pyo3::PyAny>,
+) -> error::Result<ExtractedIdentArgument> {
     let ptr = obj.as_ptr();
 
     unsafe {
@@ -234,18 +254,16 @@ pub fn extract_ident_argument(
                 _ => std::hint::unreachable_unchecked(),
             }
         } else {
-            return Err(
-                error::ExtractError::protocol_type_mismatch(
-                    "__ident__", "Ident", pyutils::get_type_name(protocol.py(), protocol.as_ptr())
-                ).into()
-            );
+            return Err(protocol_type_mismatch(
+                protocol.py(),
+                protocol.as_ptr(),
+                "__ident__",
+                "Ident",
+            ));
         }
     }
 
-    Err(error::ExtractError::type_mismatch("part", unsafe {
-        pyutils::get_type_name(obj.py(), obj.as_ptr())
-    })
-    .into())
+    Err(unsafe { type_mismatch(obj.py(), ptr, "part") })
 }
 
 impl<'a, 'py, const NAME: bool, const TUPLE: bool> pyo3::FromPyObject<'a, 'py>
@@ -254,9 +272,7 @@ impl<'a, 'py, const NAME: bool, const TUPLE: bool> pyo3::FromPyObject<'a, 'py>
     type Error = error::Error;
 
     #[inline(always)]
-    fn extract(
-        obj: pyo3::prelude::Borrowed<'a, 'py, pyo3::prelude::PyAny>,
-    ) -> Result<Self, Self::Error> {
+    fn extract(obj: pyo3::prelude::Borrowed<'a, 'py, pyo3::PyAny>) -> error::Result<Self> {
         extract_expr(obj, NAME, TUPLE).map(Self)
     }
 }
@@ -265,14 +281,12 @@ impl<'a, 'py> pyo3::FromPyObject<'a, 'py> for IntoIdent {
     type Error = error::Error;
 
     #[inline]
-    fn extract(
-        obj: pyo3::prelude::Borrowed<'a, 'py, pyo3::prelude::PyAny>,
-    ) -> Result<Self, Self::Error> {
+    fn extract(obj: pyo3::prelude::Borrowed<'a, 'py, pyo3::PyAny>) -> error::Result<Self> {
         unsafe {
             // SAFETY: `ptr` is a live borrowed `PyObject`.
             if pyo3::ffi::PyUnicode_CheckExact(obj.as_ptr()) == 1 {
                 let s = pyutils::borrow_py_str_buffer(obj.py(), obj.as_ptr())?;
-                return ast::expr::Ident::from_str(s).map(Self).map_err(Into::into);
+                return ast::expr::Ident::from_str(s).map(Self);
             }
         }
 
@@ -284,32 +298,29 @@ impl<'a, 'py> pyo3::FromPyObject<'a, 'py> for IntoIdent {
 }
 
 impl<'a, 'py, T: std::str::FromStr> pyo3::FromPyObject<'a, 'py> for IntoFromStr<T> {
-    type Error = error::ExtractError;
+    type Error = error::Error;
 
     #[inline]
-    fn extract(
-        obj: pyo3::prelude::Borrowed<'a, 'py, pyo3::prelude::PyAny>,
-    ) -> Result<Self, Self::Error> {
+    fn extract(obj: pyo3::prelude::Borrowed<'a, 'py, pyo3::PyAny>) -> error::Result<Self> {
+        let ptr = obj.as_ptr();
+
         unsafe {
             // SAFETY: `ptr` is a live borrowed `PyObject`.
-            if pyo3::ffi::PyUnicode_CheckExact(obj.as_ptr()) == 1 {
-                let raw = pyutils::borrow_py_str_buffer(obj.py(), obj.as_ptr())?;
+            if pyo3::ffi::PyUnicode_CheckExact(ptr) == 1 {
+                let raw = pyutils::borrow_py_str_buffer(obj.py(), ptr)?;
                 return T::from_str(raw)
-                    .map_err(|_| error::ExtractError::matching_variant_not_found(raw))
-                    .map(Self);
+                    .map(Self)
+                    .map_err(|_| error::Error::value_error(format!("invalid value: {raw}")));
             }
 
-            Err(error::ExtractError::type_mismatch(
-                "str",
-                pyutils::get_type_name(obj.py(), obj.as_ptr()),
-            ))
+            Err(type_mismatch(obj.py(), ptr, "str"))
         }
     }
 }
 
 pub(super) fn infer_value_serializer(
     bound: &pyutils::BoundObject,
-) -> Result<ast::expr::ValueSerializer, error::Error> {
+) -> error::Result<ast::expr::ValueSerializer> {
     unsafe {
         let object_ptr = bound.as_ptr();
         let object_type_ptr = pyo3::ffi::Py_TYPE(object_ptr);
@@ -384,11 +395,12 @@ pub(super) fn infer_value_serializer(
             let expr = protocol.cast_into_unchecked::<super::serializers::PySerializer>();
             return Ok(expr.get().as_ref().clone());
         } else {
-            return Err(
-                error::ExtractError::protocol_type_mismatch(
-                    "__expr__", "Expr", pyutils::get_type_name(protocol.py(), protocol.as_ptr())
-                ).into()
-            );
+            return Err(protocol_type_mismatch(
+                protocol.py(),
+                protocol.as_ptr(),
+                "__serializer__",
+                "Serializer",
+            ));
         }
     }
 

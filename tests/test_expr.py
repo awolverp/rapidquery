@@ -1,6 +1,7 @@
 import pytest
 
 from rapidquery import dialects, expr
+from rapidquery.exceptions import WriteSQLError
 
 
 def _assert_binary(node: expr.Expr, operator: str, left: expr.Expr, right: expr.Expr) -> None:
@@ -167,7 +168,7 @@ class TestFunction:
         assert fn.to_sql(duckdb) == '"lag"("x" IGNORE NULLS)'
         assert fn.get_null_treatment() == "IGNORE NULLS"
 
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(WriteSQLError):
             fn.to_sql(pg)
 
         fn = expr.Function("lag", expr.Ident("x")).respect_nulls()
@@ -295,7 +296,7 @@ class TestBinary:
         assert expr.Binary(1, "^", 2).to_sql(duckdb) == "XOR(1,2)"
         assert expr.Binary(1, "^", 2).to_sql(mysql) == "1 ^ 2"
 
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(WriteSQLError):
             expr.Binary(1, "^", 2).to_sql(sqlite)
 
         assert expr.Binary(5, "%", 2).to_sql(oracle) == "MOD(5,2)"
@@ -385,7 +386,7 @@ class TestIsDistinctFrom:
         assert expr.IsDistinctFrom(1, 2).to_sql(mysql) == "NOT (1 <=> 2)"
         assert expr.IsDistinctFrom(1, 2, negated=True).to_sql(mysql) == "1 <=> 2"
 
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(WriteSQLError):
             expr.IsDistinctFrom(1, 2).to_sql(oracle)
 
 

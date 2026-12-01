@@ -1,8 +1,7 @@
+use crate::ast::expr;
 use crate::dialects;
 use crate::dialects::DialectExt;
 use crate::error;
-
-use crate::ast::expr;
 
 #[inline(always)]
 fn write_operand<W: super::SQLWriter>(
@@ -11,7 +10,7 @@ fn write_operand<W: super::SQLWriter>(
     out: &mut W,
     parent_prec: u8,
     paren_if_equal: bool,
-) -> Result<(), error::Error> {
+) -> error::Result<()> {
     let child_prec = slf.precedence();
     let paren = child_prec > parent_prec || (paren_if_equal && child_prec == parent_prec);
 
@@ -88,7 +87,10 @@ impl super::WriteSQL for expr::Tuple {
         let tokens = dialect.tuple_tokens(false);
 
         if self.0.len() < tokens.min_length as usize {
-            return Err(error::RenderError::tuple_min_length(tokens.min_length).into());
+            return Err(error::Error::write_sql_error(format!(
+                "this dialect expects at least {} items for a tuple expression",
+                tokens.min_length
+            )));
         }
 
         out.write_str(tokens.start);
@@ -123,10 +125,12 @@ impl super::WriteSQL for expr::Unary {
                 out.write(')');
                 Ok(())
             }
-            dialects::abc::UnaryOperatorSyntax::Unsupported => Err(
-                error::RenderError::unsupported_operator(Into::<&'static str>::into(self.operator))
-                    .into(),
-            ),
+            dialects::abc::UnaryOperatorSyntax::Unsupported => {
+                let op: &'static str = self.operator.into();
+                Err(error::Error::write_sql_error(format!(
+                    "{op} operator is not supported by this dialect"
+                )))
+            }
         }
     }
 }
@@ -160,9 +164,9 @@ impl super::WriteSQL for expr::Binary {
                 out.write(')');
                 Ok(())
             }
-            dialects::abc::BinaryOperatorSyntax::Unsupported => {
-                Err(error::RenderError::unsupported_operator(self.operator.as_ref()).into())
-            }
+            dialects::abc::BinaryOperatorSyntax::Unsupported => Err(error::Error::write_sql_error(
+                format!("{} operator is not supported by this dialect", self.operator.as_ref()),
+            )),
         }
     }
 }
@@ -193,7 +197,9 @@ impl super::WriteSQL for expr::Function {
         if self.filter.is_some()
             && matches!(config.function_filter, dialects::abc::FunctionFilter::Unsupported)
         {
-            return Err(error::RenderError::unsupported_feature("Function.filter").into());
+            return Err(error::Error::write_sql_error(
+                "Function.filter feature is not supported by this dialect",
+            ));
         }
 
         let (null_treatment_inside_paren, null_treatment_postfix): (Option<&str>, Option<&str>) =
@@ -204,14 +210,14 @@ impl super::WriteSQL for expr::Function {
                     Some(expr::NullTreatment::RespectNulls),
                     dialects::abc::NullTreatment::Unsupported,
                 ) => {
-                    // dialects repect NULLs be default when `NullTreatment` is not supported
+                    // dialects respect NULLs by default when `NullTreatment` is not supported
                     (None, None)
                 }
                 (None, _) => (None, None),
                 _ => {
-                    return Err(
-                        error::RenderError::unsupported_feature("Function.null_treatment").into()
-                    );
+                    return Err(error::Error::write_sql_error(
+                        "Function.null_treatment feature is not supported by this dialect",
+                    ));
                 }
             };
 
@@ -329,9 +335,9 @@ impl super::WriteSQL for expr::IsDistinctFrom {
         let config = dialect.config();
 
         match config.is_distinct_from {
-            dialects::abc::IsDistinctFrom::Unsupported => {
-                Err(error::RenderError::unsupported_feature("IsDistintFrom").into())
-            }
+            dialects::abc::IsDistinctFrom::Unsupported => Err(error::Error::write_sql_error(
+                "IsDistinctFrom feature is not supported by this dialect",
+            )),
             dialects::abc::IsDistinctFrom::Standard => {
                 write_operand(&self.left, dialect, out, self.precedence(), false)?;
 
@@ -518,7 +524,9 @@ impl super::WriteSQL for expr::Trim {
             }
             dialects::abc::TrimSyntax::Function { supports_characters } => {
                 if !supports_characters && self.characters.is_some() {
-                    return Err(error::RenderError::unsupported_feature("Trim.characters").into());
+                    return Err(error::Error::write_sql_error(
+                        "Trim.characters feature is not supported by this dialect",
+                    ));
                 }
 
                 let name = match self.where_ {
@@ -597,11 +605,11 @@ impl super::WriteSQL for expr::Custom {
                 if i + 1 < bytes.len() && bytes[i + 1] == b'}' {
                     out.write_str(&self.sql[start..i]);
                     if used >= self.args.len() {
-                        return Err(error::RenderError::invalid_custom_template(
+                        return Err(error::Error::value_error(format!(
+                            "invalid custom template: {} placeholders != {} arguments",
                             used + 1,
-                            self.args.len(),
-                        )
-                        .into());
+                            self.args.len()
+                        )));
                     }
                     self.args[used].write_sql(dialect, out)?;
                     used += 1;
@@ -621,7 +629,10 @@ impl super::WriteSQL for expr::Custom {
         out.write_str(&self.sql[start..]);
 
         if used != self.args.len() {
-            return Err(error::RenderError::invalid_custom_template(used, self.args.len()).into());
+            return Err(error::Error::value_error(format!(
+                "invalid custom template: {used} placeholders != {} arguments",
+                self.args.len()
+            )));
         }
         Ok(())
     }
@@ -638,7 +649,7 @@ fn write_like_operand<W: super::SQLWriter>(
     wrap_lower: bool,
     parent_prec: u8,
     paren_if_equal: Option<bool>,
-) -> Result<(), error::Error> {
+) -> error::Result<()> {
     if wrap_lower {
         out.write_str("LOWER(");
         super::WriteSQL::write_sql(expr.as_ref(), dialect, out)?;

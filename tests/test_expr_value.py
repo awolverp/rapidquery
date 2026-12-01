@@ -5,6 +5,7 @@ import uuid
 import pytest
 
 from rapidquery.dialects import PostgreSQL
+from rapidquery.exceptions import SerializeError
 from rapidquery.expr import Expr, Value
 from rapidquery.serializers import (
     ArraySerializer,
@@ -99,7 +100,7 @@ class TestValueToSql:
         assert Value(None).to_sql(PostgreSQL()) == "NULL"
 
     def test_propagates_serializer_type_error(self):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             val = Value("not an int", IntegerSerializer())  # type: ignore
             val.to_sql(PostgreSQL())
 

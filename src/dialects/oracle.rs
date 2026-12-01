@@ -37,14 +37,11 @@ impl abc::DialectExt for Oracle {
         &self,
         writer: &mut W,
         value: abc::ChronoType,
-    ) -> Result<(), crate::error::DialectError> {
+    ) -> crate::error::Result<()> {
         match value {
-            abc::ChronoType::Time(_) => {
-                Err(crate::error::DialectError::unsupported_literal_with_hint(
-                    "time",
-                    "you can use timestamp instead",
-                ))
-            }
+            abc::ChronoType::Time(_) => Err(crate::error::Error::write_sql_error(
+                "time literals are not supported by this dialect, use timestamp instead",
+            )),
             abc::ChronoType::Date(v) => {
                 let value = v.format("%Y-%m-%d").to_string();
                 self.write_string_literal(writer, &value);

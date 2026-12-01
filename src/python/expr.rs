@@ -72,11 +72,11 @@ fn ident_part_to_pyobject<'py>(
 impl PyIdent {
     #[new]
     #[pyo3(signature = (*parts))]
-    fn __new__(parts: pyutils::ArgsType) -> Result<pyo3::PyClassInitializer<Self>, error::Error> {
+    fn __new__(parts: pyutils::ArgsType) -> error::Result<pyo3::PyClassInitializer<Self>> {
         use pyo3::types::PyTupleMethods;
 
         let ident = match parts.len() {
-            0 => return Err(error::Error::Ident(error::IdentParseError::Empty)),
+            0 => return Err(error::Error::value_error("identifier is empty")),
             1 => match from_pyobject::extract_ident_argument(parts.get_item(0)?.as_borrowed())? {
                 from_pyobject::ExtractedIdentArgument::Ident(ident) => ident,
                 from_pyobject::ExtractedIdentArgument::Part(part) => expr::Ident::from(part),
@@ -142,7 +142,7 @@ impl PyIdent {
 impl PyUnquote {
     #[new]
     #[pyo3(signature = (name, /))]
-    fn __new__(name: &str) -> Result<Self, error::Error> {
+    fn __new__(name: &str) -> error::Result<Self> {
         // validate the `name`
         expr::IdentPart::unquoted(name)?;
 
@@ -180,7 +180,7 @@ impl PyValue {
     fn __new__(
         object: pyutils::BoundObject,
         serializer: Option<pyo3::Bound<'_, super::serializers::PySerializer>>,
-    ) -> Result<pyo3::PyClassInitializer<Self>, error::Error> {
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
         // handle Value(Value(...), new_serializer)
         if unsafe { crate::typeref::check_exact(object.as_ptr(), crate::typeref::VALUE_TYPE) } {
             let expr = unsafe { object.cast_unchecked::<super::expr::PyExpr>() };
@@ -233,9 +233,7 @@ impl PyValue {
 impl PyTuple {
     #[new]
     #[pyo3(signature = (*items))]
-    fn __new__(
-        items: pyutils::ArgsType<'_>,
-    ) -> Result<pyo3::PyClassInitializer<Self>, error::Error> {
+    fn __new__(items: pyutils::ArgsType<'_>) -> error::Result<pyo3::PyClassInitializer<Self>> {
         use pyo3::types::PyAnyMethods;
         use pyo3::types::PyTupleMethods;
 
@@ -271,7 +269,7 @@ impl PyUnary {
     fn __new__(
         operator: from_pyobject::IntoFromStr<expr::UnaryOperator>,
         expr: from_pyobject::IntoExpr,
-    ) -> Result<pyo3::PyClassInitializer<Self>, error::Error> {
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
         let val = expr::Unary { operator: operator.0, expr: expr.0 };
         Ok(pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self))
     }
@@ -336,7 +334,7 @@ impl PyFunction {
         name: from_pyobject::IntoIdent,
         args: pyutils::ArgsType<'_>,
         distinct: bool,
-    ) -> Result<pyo3::PyClassInitializer<Self>, error::Error> {
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
         use pyo3::types::PyAnyMethods;
         use pyo3::types::PyTupleMethods;
 
@@ -422,7 +420,7 @@ impl PyIsEqual {
         expr: from_pyobject::IntoExpr,
         kind: from_pyobject::IntoFromStr<expr::IsKind>,
         negated: bool,
-    ) -> Result<pyo3::PyClassInitializer<Self>, error::ExtractError> {
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
         let val = expr::IsEqual { expr: expr.0, negated, kind: kind.0 };
 
         Ok(pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self))
@@ -553,7 +551,7 @@ impl PyTrim {
         expr: from_pyobject::IntoExpr,
         r#where: from_pyobject::IntoFromStr<expr::TrimWhere>,
         characters: Option<from_pyobject::IntoExpr>,
-    ) -> Result<pyo3::PyClassInitializer<Self>, error::ExtractError> {
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
         let val =
             expr::Trim { expr: expr.0, where_: r#where.0, characters: characters.map(|x| x.0) };
 
@@ -703,7 +701,7 @@ impl PyCustom {
     fn __new__(
         sql: String,
         args: pyutils::ArgsType<'_>,
-    ) -> Result<pyo3::PyClassInitializer<Self>, error::Error> {
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
         use pyo3::types::PyAnyMethods;
         use pyo3::types::PyTupleMethods;
 
@@ -736,15 +734,13 @@ impl PyCustom {
 }
 
 /// `None`, exact `bool`, or exact `str` → an `IS` expression.
-fn extract_is_kind<'py>(
-    kind: &pyutils::BoundObject<'py>,
-) -> Result<expr::IsKind, error::ExtractError> {
+fn extract_is_kind<'py>(kind: &pyutils::BoundObject<'py>) -> error::Result<expr::IsKind> {
     use std::str::FromStr;
 
     let ptr = kind.as_ptr();
 
     // SAFETY: `ptr` is a live borrowed object and this runs with the GIL held.
-    // The checks only read the type tag. The string borrow lasts until `new_base` returns.
+    // The checks only read the type tag. The string borrow lasts until `extract_is_kind` returns.
     unsafe {
         if pyo3::ffi::Py_IsNone(ptr) == 1 {
             return Ok(expr::IsKind::Null);
@@ -759,15 +755,13 @@ fn extract_is_kind<'py>(
         }
 
         if pyo3::ffi::PyUnicode_CheckExact(ptr) == 1 {
-            let raw = pyutils::borrow_py_str_buffer(kind.py(), kind.as_ptr())?;
+            let raw = pyutils::borrow_py_str_buffer(kind.py(), ptr)?;
             return expr::IsKind::from_str(raw)
-                .map_err(|_| error::ExtractError::matching_variant_not_found(raw));
+                .map_err(|_| error::Error::value_error(format!("invalid value: {raw}")));
         }
 
-        Err(error::ExtractError::type_mismatch(
-            "None, bool, or str",
-            pyutils::get_type_name(kind.py(), kind.as_ptr()),
-        ))
+        let got = pyutils::get_type_name(kind.py(), ptr);
+        Err(error::Error::type_error(format!("expected None, bool, or str, got {got}")))
     }
 }
 
@@ -937,7 +931,7 @@ impl PyExpr {
         })
     }
 
-    /// e.g. `a & b`
+    /// e.g. `a | b`
     fn __or__(&self, other: from_pyobject::IntoExpr) -> expr::Expr {
         expr::Expr::new(expr::Binary {
             left: self.0.clone(),
@@ -946,7 +940,7 @@ impl PyExpr {
         })
     }
 
-    /// e.g. `b & a`
+    /// e.g. `b | a`
     fn __ror__(&self, other: from_pyobject::IntoExpr) -> expr::Expr {
         expr::Expr::new(expr::Binary {
             right: self.0.clone(),
@@ -1078,7 +1072,7 @@ impl PyExpr {
     // ===== IsEqual =====
 
     /// e.g. `a IS [kind]`
-    fn is_<'py>(&self, kind: pyutils::BoundObject<'py>) -> Result<expr::Expr, error::ExtractError> {
+    fn is_<'py>(&self, kind: pyutils::BoundObject<'py>) -> error::Result<expr::Expr> {
         let val =
             expr::IsEqual { expr: self.0.clone(), negated: false, kind: extract_is_kind(&kind)? };
 
@@ -1086,10 +1080,7 @@ impl PyExpr {
     }
 
     /// e.g. `a IS NOT [kind]`
-    fn is_not<'py>(
-        &self,
-        kind: pyutils::BoundObject<'py>,
-    ) -> Result<expr::Expr, error::ExtractError> {
+    fn is_not<'py>(&self, kind: pyutils::BoundObject<'py>) -> error::Result<expr::Expr> {
         let val =
             expr::IsEqual { expr: self.0.clone(), negated: true, kind: extract_is_kind(&kind)? };
 
@@ -1218,7 +1209,7 @@ impl PyExpr {
     fn to_sql(
         &self,
         dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
-    ) -> Result<String, error::Error> {
+    ) -> error::Result<String> {
         use crate::traits::write_sql::Buffered;
 
         Buffered::from_write_sql(dialect.py(), 128, self.0.as_ref(), dialect.get().as_ref())

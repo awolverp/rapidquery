@@ -10,6 +10,7 @@ import pytest
 from hypothesis import strategies as st
 
 from rapidquery import dialects, serializers
+from rapidquery.exceptions import SerializeError, WriteSQLError
 
 from .conftest import USING_ORJSON
 
@@ -43,7 +44,7 @@ class TestIntegerSerializer:
 
     @hypothesis.given(_NOT_INT_STRATEGIES)
     def test_rejects_non_int(self, value: typing.Any):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializers.IntegerSerializer().serialize(dialects.PostgreSQL(), value)
 
 
@@ -63,7 +64,7 @@ class TestFloatSerializer:
 
     @hypothesis.given(st.sampled_from([float("nan"), float("inf"), float("-inf")]))
     def test_rejects_non_finite(self, value: float):
-        with pytest.raises(ValueError):
+        with pytest.raises(SerializeError):
             serializers.FloatSerializer().serialize(dialects.PostgreSQL(), value)
 
     @hypothesis.given(st.integers(min_value=-(10**20), max_value=10**20))
@@ -76,7 +77,7 @@ class TestFloatSerializer:
 
     @hypothesis.given(st.text())
     def test_rejects_non_numeric(self, value: typing.Any):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializers.FloatSerializer().serialize(dialects.PostgreSQL(), value)
 
 
@@ -88,7 +89,7 @@ class TestBooleanSerializer:
 
     @hypothesis.given(st.one_of(st.integers(), st.text()))
     def test_rejects_non_bool(self, value: typing.Any):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializers.BooleanSerializer().serialize(dialects.PostgreSQL(), value)
 
 
@@ -146,7 +147,7 @@ class TestStringSerializer:
 
     @hypothesis.given(_NOT_STR_STRATEGIES)
     def test_rejects_non_str(self, value: typing.Any):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializers.StringSerializer().serialize(dialects.PostgreSQL(), value)
 
 
@@ -161,7 +162,7 @@ class TestUuidSerializer:
             assert include in serializer.serialize(dialect, val.urn)
             assert include in serializer.serialize(dialect, str(val))
             assert include in serializer.serialize(dialect, val)
-        except NotImplementedError:
+        except WriteSQLError:
             # dialect does not support it
             pass
 
@@ -171,17 +172,17 @@ class TestUuidSerializer:
 
     @hypothesis.given(st.uuids())
     def test_unsupported(self, value: uuid.UUID):
-        with pytest.raises(NotImplementedError, match="UUID literal"):
+        with pytest.raises(WriteSQLError, match="UUID literal"):
             serializers.UuidSerializer().serialize(dialects.Oracle(), value)
 
     @hypothesis.given(st.text(alphabet="xyz", min_size=1))
     def test_invalid_str(self, value: str):
-        with pytest.raises(ValueError):
+        with pytest.raises(SerializeError):
             serializers.UuidSerializer().serialize(dialects.PostgreSQL(), value)
 
     @hypothesis.given(st.integers())
     def test_rejects_non_uuid(self, value: typing.Any):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializers.UuidSerializer().serialize(dialects.PostgreSQL(), value)
 
 
@@ -208,7 +209,7 @@ class TestBytesSerializer:
 
     @hypothesis.given(_NOT_BYTES_STRATEGIES)
     def test_bytes_rejects_non_exact_bytes(self, value: typing.Any):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializers.BytesSerializer().serialize(dialects.DuckDB(), value)
 
 
@@ -227,11 +228,11 @@ class TestBitSerializer:
         assert serializers.BitSerializer().serialize(d, num) == expected
 
     def test_unsupported(self):
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(WriteSQLError):
             serializers.BitSerializer().serialize(dialects.Oracle(), 1)
 
         # MsSQL only supports 1 and 0 for bits
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(WriteSQLError):
             serializers.BitSerializer().serialize(dialects.MsSQL(), 2)
 
 
@@ -294,7 +295,7 @@ class TestDateSerializers:
 
     @hypothesis.given(st.datetimes() | st.text())
     def test_date_rejects_datetime_and_str(self, value: typing.Any):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializers.DateSerializer().serialize(dialects.SQLite(), value)
 
 
@@ -319,7 +320,7 @@ class TestTimeSerializers:
         )
 
     def test_unsupported(self):
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(WriteSQLError):
             serializers.TimeSerializer().serialize(dialects.Oracle(), datetime.time(1, 2, 3))
 
     @hypothesis.given(st.times())
@@ -330,7 +331,7 @@ class TestTimeSerializers:
 
     @hypothesis.given(st.dates())
     def test_time_rejects_date(self, value: typing.Any):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializers.TimeSerializer().serialize(dialects.DuckDB(), value)
 
 
@@ -396,12 +397,12 @@ class TestDatetimeSerializer:
 
     @hypothesis.given(st.integers(min_value=10**18, max_value=10**30))
     def test_datetime_overflow(self, value: int):
-        with pytest.raises(ValueError, match="out of range"):
+        with pytest.raises(SerializeError, match="out of range"):
             serializers.DatetimeSerializer().serialize(dialects.SQLite(), value)
 
     @hypothesis.given(st.dates() | st.text())
     def test_datetime_rejects_date_and_str(self, value: typing.Any):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializers.DatetimeSerializer().serialize(dialects.SQLite(), value)
 
 
@@ -434,7 +435,7 @@ class TestArraySerializer:
 
     def test_unsupported(self):
         for d in (dialects.Oracle(), dialects.MsSQL(), dialects.MySQL(), dialects.SQLite()):
-            with pytest.raises(NotImplementedError, match="ARRAY literal"):
+            with pytest.raises(WriteSQLError, match="ARRAY literal"):
                 serializers.ArraySerializer(serializers.IntegerSerializer()).serialize(d, [1, 2])
 
     @hypothesis.given(st.lists(st.integers(min_value=-(10**20), max_value=10**20), max_size=20))
@@ -447,12 +448,12 @@ class TestArraySerializer:
 
     @hypothesis.given(st.text())
     def test_rejects_non_sequence(self, value: str):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializers.ArraySerializer(serializers.IntegerSerializer()).serialize(dialects.PostgreSQL(), value)
 
     @hypothesis.given(st.lists(st.text(), min_size=1, max_size=5))
     def test_rejects_bad_element(self, value: list[str]):
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializers.ArraySerializer(serializers.IntegerSerializer()).serialize(dialects.PostgreSQL(), value)
 
 
@@ -476,5 +477,5 @@ class TestCustomSerializer:
     @hypothesis.given(st.integers())
     def test_must_return_str(self, value: int):
         serializer = serializers.CustomSerializer(lambda _dialect, _obj: value)
-        with pytest.raises(TypeError):
+        with pytest.raises(SerializeError):
             serializer.serialize(dialects.PostgreSQL(), "x")

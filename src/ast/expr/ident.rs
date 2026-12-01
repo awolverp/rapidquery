@@ -1,4 +1,4 @@
-use crate::error::IdentParseError;
+use crate::error;
 
 /// One segment of a dotted identifier.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -15,10 +15,10 @@ impl IdentPart {
     /// Quoted part whose body is `s`.
     ///
     /// `"*"` is a quoted identifier named star, not [`IdentPart::Asterisk`].
-    pub fn quoted(s: impl AsRef<str>) -> Result<Self, IdentParseError> {
+    pub fn quoted(s: impl AsRef<str>) -> error::Result<Self> {
         let s = s.as_ref();
         if s.is_empty() {
-            return Err(IdentParseError::EmptyChunk);
+            return Err(error::Error::value_error("identifier has an empty part"));
         }
         Ok(Self::Quote(arcstr::ArcStr::from(s)))
     }
@@ -26,13 +26,15 @@ impl IdentPart {
     /// Unquoted part whose body is `s`.
     ///
     /// Rejects anything that is not `[A-Za-z_][A-Za-z0-9_]*`.
-    pub fn unquoted(s: impl AsRef<str>) -> Result<Self, IdentParseError> {
+    pub fn unquoted(s: impl AsRef<str>) -> error::Result<Self> {
         let s = s.as_ref();
         if s.is_empty() {
-            return Err(IdentParseError::EmptyChunk);
+            return Err(error::Error::value_error("identifier has an empty part"));
         }
         if !is_safe_unquoted(s) {
-            return Err(IdentParseError::InvalidUnquoted(arcstr::ArcStr::from(s)));
+            return Err(error::Error::value_error(format!(
+                "unquoted identifier {s:?} is not a simple ASCII name; expected [A-Za-z_][A-Za-z0-9_]*"
+            )));
         }
         Ok(Self::Unquote(arcstr::ArcStr::from(s)))
     }
@@ -125,21 +127,21 @@ impl Ident {
     ///
     /// Unquoted charset is enforced by [`IdentPart::unquoted`], not here.
     #[cfg_attr(feature = "nightly", optimize(speed))]
-    pub fn from_parts(iter: impl IntoIterator<Item = IdentPart>) -> Result<Self, IdentParseError> {
+    pub fn from_parts(iter: impl IntoIterator<Item = IdentPart>) -> error::Result<Self> {
         let mut parts = smallvec::SmallVec::<[IdentPart; 2]>::new();
 
         for part in iter {
             if let Some(IdentPart::Asterisk) = parts.last() {
-                return Err(IdentParseError::AsteriskNotLast);
+                return Err(error::Error::value_error("asterisk must be the last identifier part"));
             }
             if parts.len() >= Self::MAX_PARTS {
                 // This is very rare
                 std::hint::cold_path();
-                return Err(IdentParseError::TooManyParts);
+                return Err(error::Error::value_error("identifier has too many parts"));
             }
             match &part {
                 IdentPart::Quote(name) | IdentPart::Unquote(name) if name.is_empty() => {
-                    return Err(IdentParseError::EmptyChunk);
+                    return Err(error::Error::value_error("identifier has an empty part"));
                 }
                 IdentPart::Quote(_) | IdentPart::Unquote(_) | IdentPart::Asterisk => {}
             }
@@ -147,7 +149,7 @@ impl Ident {
         }
 
         if parts.is_empty() {
-            return Err(IdentParseError::Empty);
+            return Err(error::Error::value_error("identifier is empty"));
         }
 
         Ok(Self(parts))
@@ -161,22 +163,22 @@ impl From<IdentPart> for Ident {
 }
 
 impl std::str::FromStr for Ident {
-    type Err = IdentParseError;
+    type Err = error::Error;
 
     #[cfg_attr(feature = "nightly", optimize(speed))]
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
+    fn from_str(s: &str) -> error::Result<Self> {
         if s.is_empty() {
-            return Err(IdentParseError::Empty);
+            return Err(error::Error::value_error("identifier is empty"));
         }
 
         let mut parts = smallvec::SmallVec::<[IdentPart; 2]>::new();
 
         for chunk in s.splitn(Self::MAX_PARTS + 1, '.') {
             if chunk.is_empty() {
-                return Err(IdentParseError::EmptyChunk);
+                return Err(error::Error::value_error("identifier has an empty part"));
             }
             if parts.len() >= Self::MAX_PARTS {
-                return Err(IdentParseError::TooManyParts);
+                return Err(error::Error::value_error("identifier has too many parts"));
             }
             // A bare `*` only makes sense as the final part (e.g. `table.*`).
             // If another part follows, demote the previous `*` to a quoted star.
