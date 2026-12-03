@@ -90,6 +90,25 @@ impl abc::DialectExt for MsSQL {
             _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),
         }
     }
+
+    fn create_schema_features(
+        &self,
+        name: &str,
+        if_not_exists: bool,
+    ) -> crate::error::Result<crate::dialects::abc::CreateSchemaFeatures> {
+        let mut if_not_exists_enum: abc::CreateSchemaIfNotExists =
+            abc::CreateSchemaIfNotExists::Standard;
+
+        if if_not_exists {
+            let mut f = String::from("IF SCHEMA_ID(");
+            self.write_string_literal(&mut f, name);
+            f.push_str(") IS NULL EXEC('");
+
+            if_not_exists_enum = abc::CreateSchemaIfNotExists::WrapBy(f, String::from("')"));
+        }
+
+        Ok(abc::CreateSchemaFeatures { authorization: true, if_not_exists: if_not_exists_enum })
+    }
 }
 
 /// Represents data type family.

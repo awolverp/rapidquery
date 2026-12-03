@@ -1,6 +1,7 @@
 import typing
 from collections.abc import Iterable
-from typing import Self, final, overload
+
+from _typeshed import Self
 
 from .dialects import Dialect
 from .serializers import Serializer
@@ -24,22 +25,58 @@ class _DataTypePropertyProtocol(typing.Protocol):
     def __data_type__(self) -> str: ...
 
 _IntoDataType: typing.TypeAlias = str | _DataTypeClassVarProtocol | _DataTypePropertyProtocol
+"""
+`str` type is acceptable as a data type name. Also all types with
+`__data_type__` property or attribute are acceptable.
+"""
 
 _IntoExprLiteral: typing.TypeAlias = str | object
-"""- A bare `str` becomes a `Value`, not a name.
-- A bare `tuple` becomes a `Tuple`."""
+"""
+Everything is acceptable as an expression.
+
+- `Expr` types stay as what they are
+- `Unquote` becomes `Ident`
+- `Asterisk` becomes `Ident`
+- A bare `str` becomes a `Value` (not an `Ident`).
+- A bare `tuple` becomes a `Tuple`.
+- For other types, `__expr__` property or attribute has the priority, then they become a `Value`.
+"""
 
 _IntoExprIdent: typing.TypeAlias = str | object
-"""- A bare `str` becomes a `Value`, not a name.
-- A bare `tuple` becomes a `Tuple`."""
+"""
+Everything is acceptable as an expression.
+
+- `Expr` types stay as what they are
+- `Unquote` becomes `Ident`
+- `Asterisk` becomes `Ident`
+- A bare `str` becomes an `Ident` (not a `Value`).
+- A bare `tuple` becomes a `Tuple`.
+- For other types, `__expr__` property or attribute has the priority, then they become a `Value`.
+"""
 
 _IntoExprListLiteral: typing.TypeAlias = str | object
-"""- A bare `str` becomes a `Value`, not a name.
-- A bare `tuple`, `list` or `set` become a `Tuple`."""
+"""
+Everything is acceptable as an expression.
+
+- `Expr` types stay as what they are
+- `Unquote` becomes `Ident`
+- `Asterisk` becomes `Ident`
+- A bare `str` becomes a `Value` (not an `Ident`).
+- A bare `tuple`, `list` or `set` becomes a `Tuple`.
+- For other types, `__expr__` property or attribute has the priority, then they become a `Value`.
+"""
 
 _IntoExprListIdent: typing.TypeAlias = str | object
-"""- A bare `str` becomes a `Ident`, not a value.
-- A bare `tuple`, `list` or `set` become a `Tuple`."""
+"""
+Everything is acceptable as an expression.
+
+- `Expr` types stay as what they are
+- `Unquote` becomes `Ident`
+- `Asterisk` becomes `Ident`
+- A bare `str` becomes an `Ident` (not a `Value`).
+- A bare `tuple`, `list` or `set` becomes a `Tuple`.
+- For other types, `__expr__` property or attribute has the priority, then they become a `Value`.
+"""
 
 class Expr:
     """
@@ -70,10 +107,10 @@ class Expr:
             The SQL text.
 
         Raises:
-            NotImplementedError: The dialect cannot render this construct.
-            TypeError: A value cannot be written as a SQL literal.
+            rapidquery.exceptions.WriteSQLError: The dialect cannot render this construct.
+            rapidquery.exceptions.SerializeError: A value cannot be written as a SQL literal.
             ValueError: A `CustomExpr` template has a different number of `{}`
-                slots than arguments; or a serializer got an invalid value.
+                slots than arguments;.
         """
 
     def prepare(self, dialect: Dialect) -> tuple[str, tuple[typing.Any, ...]]:
@@ -91,7 +128,7 @@ class Expr:
             The SQL text and the bound Python objects, in placeholder order.
 
         Raises:
-            NotImplementedError: The dialect cannot render this construct.
+            rapidquery.exceptions.WriteSQLError: The dialect cannot render this construct.
             ValueError: A `CustomExpr` template has a different number of `{}`
                 slots than arguments.
         """
@@ -126,10 +163,10 @@ class Expr:
     def __rmod__(self, other: _IntoExprLiteral, /) -> Binary:
         """SQL ``other % self``, when the left operand is not an expression."""
 
-    def __eq__(self, other: _IntoExprLiteral, /) -> Binary:  # pyright: ignore[reportIncompatibleMethodOverride]
+    def __eq__(self, other: _IntoExprLiteral, /) -> Binary:  # ty: ignore[incompatible-method-override]
         """SQL ``self = other``."""
 
-    def __ne__(self, other: _IntoExprLiteral, /) -> Binary:  # pyright: ignore[reportIncompatibleMethodOverride]
+    def __ne__(self, other: _IntoExprLiteral, /) -> Binary:  # ty: ignore[incompatible-method-override]
         """SQL ``self <> other``."""
 
     def __lt__(self, other: _IntoExprLiteral, /) -> Binary:
@@ -163,21 +200,21 @@ class Expr:
         """
         SQL bitwise ``self | other``.
 
-        Is not supported by Redshift, Oracle.
+        Is not supported by Oracle.
         """
 
     def bit_xor(self, other: _IntoExprLiteral, /) -> Binary:
         """
         SQL bitwise ``self ^ other``.
 
-        Is not supported by Oracle, Redshift, SQLite.
+        Is not supported by Oracle, SQLite.
         """
 
     def bit_not(self) -> Unary:
         """
         SQL ``~self``. This is not bound to Python ``~``.
 
-        Is not supported by Redshift, Oracle.
+        Is not supported by Oracle.
         """
 
     def __lshift__(self, other: _IntoExprLiteral, /) -> Binary:
@@ -257,10 +294,10 @@ class Expr:
         """SQL ``self IS NOT DISTINCT FROM other``."""
 
     def is_in(self, list: _IntoExprListLiteral, /) -> IsIn:
-        """SQL ``self IN (list)``."""
+        """SQL ``self IN list``."""
 
     def is_not_in(self, list: _IntoExprListLiteral, /) -> IsIn:
-        """SQL ``self NOT IN (list)``."""
+        """SQL ``self NOT IN list``."""
 
     def like(
         self,
@@ -327,7 +364,7 @@ class Expr:
     def __repr__(self) -> str:
         """Constructor-style text, such as ``Ident("id")``."""
 
-@final
+@typing.final
 class Unquote:
     """
     Identifier body that is written without quote characters.
@@ -343,7 +380,7 @@ class Unquote:
         'COUNT'
     """
 
-    def __new__(cls, name: str, /) -> Self:
+    def __new__(cls: type[Self], name: str, /) -> Self:
         """
         Store `name` as an unquoted identifier part.
 
@@ -361,7 +398,7 @@ class Unquote:
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
-@final
+@typing.final
 class Asterisk:
     """
     The SQL wildcard `*`.
@@ -382,7 +419,7 @@ class Asterisk:
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
-@final
+@typing.final
 class Ident(Expr):
     """
     Dotted SQL name: schema, table, column, or a final wildcard.
@@ -398,7 +435,7 @@ class Ident(Expr):
         '"users"."id"'
     """
 
-    def __new__(cls, *parts: _IntoExprIdent) -> Self:
+    def __new__(cls: type[Self], *parts: _IntoExprIdent) -> Self:
         """
         Build an identifier from parts.
 
@@ -435,7 +472,7 @@ class Ident(Expr):
 
 _T = typing.TypeVar("_T")
 
-@final
+@typing.final
 class Value(Expr, typing.Generic[_T]):
     """
     A Python object kept until SQL is rendered.
@@ -452,12 +489,12 @@ class Value(Expr, typing.Generic[_T]):
         "E'hi'"
     """
 
-    @overload
-    def __new__(cls, object: _T | None, /) -> Self:
+    @typing.overload
+    def __new__(cls: type[Self], object: _T | None, /) -> Self:
         """Wrap `object` and infer a serializer from its type."""
 
-    @overload
-    def __new__(cls, object: _T | None, serializer: Serializer[_T] | None, /) -> Self:
+    @typing.overload
+    def __new__(cls: type[Self], object: _T | None, serializer: Serializer[_T] | None, /) -> Self:
         """
         Wrap `object` with an explicit serializer.
 
@@ -477,7 +514,7 @@ class Value(Expr, typing.Generic[_T]):
     def get_serializer(self) -> Serializer[_T]:
         """Serializer used by `to_sql`. `prepare` does not call it."""
 
-@final
+@typing.final
 class Function(Expr):
     """
     SQL function call, including a bare name with no arguments.
@@ -495,7 +532,7 @@ class Function(Expr):
         '"count"("id")'
     """
 
-    def __new__(cls, name: _IntoExprIdent, /, *args: _IntoExprLiteral, distinct: bool = False) -> Self:
+    def __new__(cls: type[Self], name: _IntoExprIdent, /, *args: _IntoExprLiteral, distinct: bool = False) -> Self:
         """
         Build a call.
 
@@ -550,7 +587,7 @@ class Function(Expr):
     def get_null_treatment(self) -> typing.Literal["IGNORE NULLS", "RESPECT NULLS"] | None:
         """`IGNORE NULLS`, `RESPECT NULLS`, or `None`."""
 
-@final
+@typing.final
 class Tuple(Expr):
     """
     Parenthesized row value.
@@ -566,7 +603,7 @@ class Tuple(Expr):
         '(1, 2)'
     """
 
-    def __new__(cls, *items: _IntoExprLiteral) -> Self:
+    def __new__(cls: type[Self], *items: _IntoExprLiteral) -> Self:
         """
         Build a row from expressions.
 
@@ -577,7 +614,7 @@ class Tuple(Expr):
     def get_items(self) -> tuple[Expr, ...]:
         """The element expressions, in order."""
 
-@final
+@typing.final
 class Unary(Expr):
     """Prefix operator: `NOT`, `+`, `-`, or `~`.
 
@@ -592,7 +629,9 @@ class Unary(Expr):
         'NOT "active"'
     """
 
-    def __new__(cls, operator: typing.Literal["NOT", "!", "+", "-", "~"] | str, expr: _IntoExprLiteral, /) -> Self:
+    def __new__(
+        cls: type[Self], operator: typing.Literal["NOT", "!", "+", "-", "~"] | str, expr: _IntoExprLiteral, /
+    ) -> Self:
         """
         Build a prefix operation.
 
@@ -610,7 +649,7 @@ class Unary(Expr):
     def get_expr(self) -> Expr:
         """The operand."""
 
-@final
+@typing.final
 class Binary(Expr):
     """
     Infix operator between two expressions.
@@ -628,7 +667,7 @@ class Binary(Expr):
     """
 
     def __new__(
-        cls,
+        cls: type[Self],
         left: _IntoExprLiteral,
         operator: typing.Literal[
             "+",
@@ -683,7 +722,7 @@ class Binary(Expr):
     def get_right(self) -> Expr:
         """The right operand."""
 
-@final
+@typing.final
 class IsEqual(Expr):
     """`expr IS [NOT] NULL`, `TRUE`, `FALSE`, or `UNKNOWN`.
 
@@ -698,7 +737,7 @@ class IsEqual(Expr):
     """
 
     def __new__(
-        cls,
+        cls: type[Self],
         expr: _IntoExprLiteral,
         kind: typing.Literal["NULL", "TRUE", "FALSE", "UNKNOWN"] | str,
         /,
@@ -726,7 +765,7 @@ class IsEqual(Expr):
     def get_negated(self) -> bool:
         """Whether the test is `IS NOT`."""
 
-@final
+@typing.final
 class IsDistinctFrom(Expr):
     """`left IS [NOT] DISTINCT FROM right`.
 
@@ -741,7 +780,7 @@ class IsDistinctFrom(Expr):
         '"a" IS DISTINCT FROM "b"'
     """
 
-    def __new__(cls, left: _IntoExprLiteral, right: _IntoExprLiteral, /, *, negated: bool = False) -> Self:
+    def __new__(cls: type[Self], left: _IntoExprLiteral, right: _IntoExprLiteral, /, *, negated: bool = False) -> Self:
         """
         Build an `IS DISTINCT FROM` comparison.
 
@@ -760,7 +799,7 @@ class IsDistinctFrom(Expr):
     def get_negated(self) -> bool:
         """Whether the predicate is negated."""
 
-@final
+@typing.final
 class IsIn(Expr):
     """`expr [NOT] IN (item, …)`.
 
@@ -775,7 +814,7 @@ class IsIn(Expr):
     """
 
     def __new__(
-        cls,
+        cls: type[Self],
         expr: _IntoExprLiteral,
         list: _IntoExprListLiteral,
         /,
@@ -800,7 +839,7 @@ class IsIn(Expr):
     def get_negated(self) -> bool:
         """Whether the predicate is `NOT IN`."""
 
-@final
+@typing.final
 class Between(Expr):
     """`expr [NOT] BETWEEN low AND high`.
 
@@ -815,7 +854,7 @@ class Between(Expr):
     """
 
     def __new__(
-        cls,
+        cls: type[Self],
         expr: _IntoExprLiteral,
         low: _IntoExprLiteral,
         high: _IntoExprLiteral,
@@ -845,7 +884,7 @@ class Between(Expr):
     def get_negated(self) -> bool:
         """Whether the predicate is `NOT BETWEEN`."""
 
-@final
+@typing.final
 class Like(Expr):
     """`LIKE`, `ILIKE`, or `LIKE ANY`, with an optional `ESCAPE` character.
 
@@ -862,7 +901,7 @@ class Like(Expr):
     """
 
     def __new__(
-        cls,
+        cls: type[Self],
         expr: _IntoExprLiteral,
         pattern: _IntoExprListLiteral,
         /,
@@ -903,7 +942,7 @@ class Like(Expr):
     def get_escape(self) -> str | None:
         """The escape character, or `None`."""
 
-@final
+@typing.final
 class Cast(Expr):
     """`CAST` expression. Uses `::` shorthand when dialect supported it.
 
@@ -918,7 +957,7 @@ class Cast(Expr):
     """
 
     def __new__(
-        cls,
+        cls: type[Self],
         expr: _IntoExprLiteral,
         data_type_name: _IntoDataType,
         /,
@@ -937,7 +976,7 @@ class Cast(Expr):
     def get_data_type_name(self) -> str:
         """The SQL type name."""
 
-@final
+@typing.final
 class Trim(Expr):
     """`TRIM` of an expression, from one side, of an optional character set.
 
@@ -953,7 +992,7 @@ class Trim(Expr):
     """
 
     def __new__(
-        cls,
+        cls: type[Self],
         expr: _IntoExprLiteral,
         /,
         *,
@@ -981,7 +1020,7 @@ class Trim(Expr):
     def get_characters(self) -> Expr | None:
         """The character set, or `None` when trimming spaces."""
 
-@final
+@typing.final
 class Case(Expr):
     """`CASE` expression, searched or with an operand.
 
@@ -997,7 +1036,7 @@ class Case(Expr):
         'CASE WHEN "a" THEN 1 ELSE 0 END'
     """
 
-    def __new__(cls, operand: _IntoExprLiteral | None = None, /) -> Self:
+    def __new__(cls: type[Self], operand: _IntoExprLiteral | None = None, /) -> Self:
         """
         Start a `CASE`.
 
@@ -1031,7 +1070,7 @@ class Case(Expr):
     def get_else(self) -> Expr | None:
         """The `ELSE` expression, or `None`."""
 
-@final
+@typing.final
 class Custom(Expr):
     """SQL template with `{}` slots filled by expressions.
 
@@ -1047,7 +1086,7 @@ class Custom(Expr):
         'COALESCE("n", 0)'
     """
 
-    def __new__(cls, sql: str, *args: _IntoExprLiteral) -> Self:
+    def __new__(cls: type[Self], sql: str, *args: _IntoExprLiteral) -> Self:
         """
         Build a template.
 

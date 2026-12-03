@@ -27,14 +27,12 @@ fn write_operand<W: super::SQLWriter>(
 }
 
 impl super::WriteSQL for expr::IdentPart {
-    type Error = error::Error;
-
     #[inline]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         match self {
             Self::Quote(name) => {
                 dialect.write_identifier(out, name.as_str());
@@ -51,39 +49,33 @@ impl super::WriteSQL for expr::IdentPart {
 }
 
 impl super::WriteSQL for expr::Ident {
-    type Error = error::Error;
-
     #[inline(always)]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         super::write_separated(dialect, out, self.parts(), ".")
     }
 }
 
 impl super::WriteSQL for expr::Value {
-    type Error = error::Error;
-
     #[inline(always)]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         out.write_value(dialect, &self.ser, &self.object)
     }
 }
 
 impl super::WriteSQL for expr::Tuple {
-    type Error = error::Error;
-
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         let tokens = dialect.tuple_tokens(false);
 
         if self.0.len() < tokens.min_length as usize {
@@ -101,13 +93,11 @@ impl super::WriteSQL for expr::Tuple {
 }
 
 impl super::WriteSQL for expr::Unary {
-    type Error = error::Error;
-
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         match dialect.unary_operator_syntax(&self.operator) {
             dialects::abc::UnaryOperatorSyntax::GluedPrefix(x) => {
                 out.write_str(x);
@@ -136,13 +126,11 @@ impl super::WriteSQL for expr::Unary {
 }
 
 impl super::WriteSQL for expr::Binary {
-    type Error = error::Error;
-
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         match dialect.binary_operator_syntax(&self.operator) {
             dialects::abc::BinaryOperatorSyntax::Infix(x) => {
                 let prec = self.precedence();
@@ -174,14 +162,11 @@ impl super::WriteSQL for expr::Binary {
 // "name"([DISTINCT] args [{IGNORE|RESPECT} NULLS] [WHERE expr])
 // [FILTER ([WHERE] expr)] [{IGNORE|RESPECT} NULLS]
 impl super::WriteSQL for expr::Function {
-    type Error = error::Error;
-
-    #[inline]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         self.name.write_sql(dialect, out)?;
 
         let args_exists = !self.args.is_empty();
@@ -264,14 +249,11 @@ impl super::WriteSQL for expr::Function {
 }
 
 impl super::WriteSQL for expr::IsEqual {
-    type Error = error::Error;
-
-    #[inline]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         write_operand(&self.expr, dialect, out, self.precedence(), false)?;
 
         let config = dialect.config();
@@ -324,14 +306,11 @@ impl super::WriteSQL for expr::IsEqual {
 }
 
 impl super::WriteSQL for expr::IsDistinctFrom {
-    type Error = error::Error;
-
-    #[inline]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         let config = dialect.config();
 
         match config.is_distinct_from {
@@ -371,14 +350,12 @@ impl super::WriteSQL for expr::IsDistinctFrom {
 }
 
 impl super::WriteSQL for expr::IsIn {
-    type Error = error::Error;
-
     #[inline]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         if let expr::ExprData::Tuple(v) = &*self.list
             && v.0.is_empty()
         {
@@ -410,14 +387,12 @@ impl super::WriteSQL for expr::IsIn {
 }
 
 impl super::WriteSQL for expr::Between {
-    type Error = error::Error;
-
     #[inline]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         // SQL Server ranks `AND` above `IN`/`BETWEEN`/`OR`, and those four share
         // a level evaluated left to right. The parentheses keep the predicate
         // from being parsed as part of the left operand.
@@ -440,14 +415,11 @@ impl super::WriteSQL for expr::Between {
 }
 
 impl super::WriteSQL for expr::Cast {
-    type Error = error::Error;
-
-    #[inline]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         let paren_required = !matches!(
             &*self.expr,
             expr::ExprData::Value(..)
@@ -485,14 +457,11 @@ impl super::WriteSQL for expr::Cast {
 }
 
 impl super::WriteSQL for expr::Trim {
-    type Error = error::Error;
-
-    #[inline]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         let config = dialect.config();
 
         match config.trim_syntax {
@@ -551,14 +520,12 @@ impl super::WriteSQL for expr::Trim {
 }
 
 impl super::WriteSQL for expr::Case {
-    type Error = error::Error;
-
     #[inline]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         out.write_str("CASE");
         if let Some(operand) = &self.operand {
             out.write(' ');
@@ -580,14 +547,11 @@ impl super::WriteSQL for expr::Case {
 }
 
 impl super::WriteSQL for expr::Custom {
-    type Error = error::Error;
-
-    #[inline]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         let bytes = self.sql.as_bytes();
         let mut i = 0;
         let mut start = 0;
@@ -676,13 +640,11 @@ fn write_escape<W: super::SQLWriter>(
 }
 
 impl super::WriteSQL for expr::Like {
-    type Error = error::Error;
-
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         let (any_syntax, check_scalar_escape) = match &self.pattern {
             expr::LikePatternKind::One(_) => (None, self.escape.is_some()),
             expr::LikePatternKind::Any(_) => {
@@ -799,14 +761,12 @@ impl super::WriteSQL for expr::Like {
 }
 
 impl super::WriteSQL for expr::ExprData {
-    type Error = error::Error;
-
     #[inline]
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         match self {
             Self::Ident(x) => x.write_sql(dialect, out),
             Self::Value(x) => x.write_sql(dialect, out),

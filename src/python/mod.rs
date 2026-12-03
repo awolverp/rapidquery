@@ -2,6 +2,7 @@ mod error;
 
 pub mod from_pyobject;
 
+pub mod ddl;
 pub mod dialects;
 pub mod expr;
 pub mod serializers;
@@ -116,4 +117,18 @@ pub mod expr_mod {
     use expr::PyUnquote;
     #[pymodule_export]
     use expr::PyValue;
+}
+
+#[pyo3::pymodule(name = "ddl", gil_used = false)]
+pub mod ddl_mod {
+    use super::ddl;
+
+    #[pymodule_export]
+    use ddl::PyDataDefinitionLanguage;
+
+    // Schema
+    #[pymodule_export]
+    use ddl::PyCreateSchema;
+    #[pymodule_export]
+    use ddl::PyDropSchema;
 }

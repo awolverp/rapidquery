@@ -1,6 +1,8 @@
 use std::hash::Hasher;
 
 use crate::dialects;
+use crate::error;
+use crate::python::from_pyobject;
 
 rapidquery_macros::pyclass_dispatch! {
     #[derive(Debug, Clone, Copy)]
@@ -22,6 +24,26 @@ rapidquery_macros::pyclass_dispatch! {
 
 #[pyo3::pymethods]
 impl PyDialect {
+    #[inline(never)]
+    fn name(&self) -> &'static str {
+        use crate::dialects::DialectExt;
+
+        self.0.name()
+    }
+
+    #[inline(never)]
+    fn translate_data_type(
+        &self,
+        py: pyo3::Python,
+        data_type: from_pyobject::IntoDataType,
+    ) -> error::Result<String> {
+        use crate::traits::write_sql::Buffered;
+
+        Buffered::from_write_sql(py, 128, &data_type.0, &self.0).map(Buffered::into_string)
+    }
+
+    // TODO: add some useful methods
+
     fn __hash__(&self) -> u64 {
         use std::hash::DefaultHasher;
         use std::hash::Hash;

@@ -113,6 +113,15 @@ impl abc::DialectExt for DuckDB {
     ) -> crate::dialects::abc::LikeSyntax {
         if case_insensitive { abc::LikeSyntax::ILike } else { abc::LikeSyntax::Like }
     }
+
+    #[inline(always)]
+    fn drop_schema(
+        &self,
+        _if_exists: bool,
+        _behavior: Option<&crate::ast::ddl::DropSchemaBehavior>,
+    ) -> crate::error::Result<()> {
+        Ok(())
+    }
 }
 
 /// Represents data type family.
@@ -123,8 +132,8 @@ enum DataTypeKind {
     #[strum(disabled)]
     Supported,
 
-    /// Correct version is `timestamp with time zone`
-    #[strum(serialize = "timestamp with timezone")]
+    /// Correct version is `timestamptz`
+    #[strum(serialize = "timestamp with timezone", serialize = "timestamp with time zone")]
     TimestampWithTimezone,
 
     /// Correct version is `timestamp`

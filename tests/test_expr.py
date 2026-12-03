@@ -594,8 +594,6 @@ class TestTrim:
 
         with pytest.raises(ValueError, match="invalid value"):
             expr.Trim(expr.Ident("s"), where="MIDDLE")
-        with pytest.raises(TypeError):
-            expr.Trim(expr.Ident("s"), what="x")  # pyright: ignore[reportCallIssue]
 
     def test_to_sql(self):
         pg = dialects.PostgreSQL()

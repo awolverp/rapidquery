@@ -1,6 +1,8 @@
 use rapidquery_internal::template;
 use rapidquery_internal::write::RqWrite;
 
+use crate::error;
+
 use super::abc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -122,6 +124,24 @@ impl abc::DialectExt for Oracle {
             _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),
         }
     }
+
+    #[inline(never)]
+    fn create_schema_features(
+        &self,
+        _name: &str,
+        _if_not_exists: bool,
+    ) -> crate::error::Result<crate::dialects::abc::CreateSchemaFeatures> {
+        Err(error::Error::write_sql_error("CREATE SCHEMA is not supported by this dialect"))
+    }
+
+    #[inline(never)]
+    fn drop_schema(
+        &self,
+        _if_exists: bool,
+        _behavior: Option<&crate::ast::ddl::DropSchemaBehavior>,
+    ) -> crate::error::Result<()> {
+        Err(error::Error::write_sql_error("DROP SCHEMA is not supported by this dialect"))
+    }
 }
 
 /// Represents data type family.
@@ -152,6 +172,7 @@ enum DataTypeKind {
     #[strum(serialize = "timestamp without timezone", serialize = "timestamp without time zone")]
     TimestampWithoutTimezone,
 
+    /// Correct version is `blob`
     #[strum(serialize = "binary")]
     Binary,
 

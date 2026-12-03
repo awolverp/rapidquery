@@ -7,6 +7,7 @@ use crate::error;
 use super::serialize;
 
 mod data_type;
+mod ddl;
 mod expr;
 
 pub type PrepareParams = Vec<pyutils::PyObject>;
@@ -35,13 +36,11 @@ pub trait SQLWriter: RqWrite {
 /// Render `self` into `out`. The writer chooses literal vs placeholder for values.
 /// Does not consume the `self`.
 pub trait WriteSQL {
-    type Error: Into<error::Error>;
-
     fn write_sql<W: SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error>;
+    ) -> Result<(), error::Error>;
 }
 
 /// SQL buffer that inlines values. It does not keep a parameter list.
@@ -82,14 +81,14 @@ impl<'py> Buffered<'py> {
     /// Creates a new [`Buffered`] with at least the specified capacity,
     /// then immediately renders the `stmt`.
     #[inline]
-    pub fn from_write_sql<T, E>(
+    pub fn from_write_sql<T>(
         py: pyo3::Python<'py>,
         capacity: usize,
         stmt: &T,
         dialect: &dialects::Dialect,
-    ) -> Result<Self, E>
+    ) -> Result<Self, error::Error>
     where
-        T: WriteSQL<Error = E>,
+        T: WriteSQL,
     {
         let mut slf = Self::with_capacity(py, capacity);
         stmt.write_sql(dialect, &mut slf)?;
@@ -156,14 +155,14 @@ impl<'py> Parameterized<'py> {
     /// Creates a new [`Parameterized`] with at least the specified capacity,
     /// then immediately renders the `stmt`.
     #[inline]
-    pub fn from_write_sql<T, E>(
+    pub fn from_write_sql<T>(
         py: pyo3::Python<'py>,
         capacity: usize,
         stmt: &T,
         dialect: &dialects::Dialect,
-    ) -> Result<Self, E>
+    ) -> Result<Self, error::Error>
     where
-        T: WriteSQL<Error = E>,
+        T: WriteSQL,
     {
         let mut slf = Self::with_capacity(py, capacity);
         stmt.write_sql(dialect, &mut slf)?;
@@ -230,14 +229,14 @@ impl SQLWriter for Parameterized<'_> {
 ///
 /// Use `","` / `", "` for lists and `" AND "` / `" OR "` for predicates.
 #[cfg_attr(feature = "nightly", optimize(speed))]
-pub fn write_separated<'a, T, W, E>(
+pub fn write_separated<'a, T, W>(
     dialect: &dialects::Dialect,
     out: &mut W,
     items: impl IntoIterator<Item = &'a T>,
     separator: &str,
-) -> Result<(), E>
+) -> Result<(), error::Error>
 where
-    T: WriteSQL<Error = E> + 'a,
+    T: WriteSQL + 'a,
     W: SQLWriter,
 {
     let mut first = true;

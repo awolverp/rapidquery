@@ -169,6 +169,8 @@ pub trait DialectExt {
     }
 
     /// Specifies position/spacing of unary operator, when dialect supports it.
+    ///
+    /// Dialect may change the operator token.
     #[inline]
     fn unary_operator_syntax<'a>(
         &self,
@@ -187,6 +189,8 @@ pub trait DialectExt {
     }
 
     /// Specifies position/spacing of binary operator, when dialect supports it.
+    ///
+    /// Dialect may change the operator token.
     #[inline]
     fn binary_operator_syntax<'a>(
         &self,
@@ -209,6 +213,38 @@ pub trait DialectExt {
     #[inline]
     fn like_any_syntax(&self, _has_escape: bool) -> crate::dialects::abc::LikeAnySyntax {
         LikeAnySyntax::OrExpansion
+    }
+
+    /// How `CREATE SCHEMA` is rendered
+    #[inline]
+    #[allow(unused_variables)]
+    fn create_schema_features(
+        &self,
+        name: &str,
+        if_not_exists: bool,
+    ) -> crate::error::Result<crate::dialects::abc::CreateSchemaFeatures> {
+        Ok(CreateSchemaFeatures {
+            authorization: false,
+            if_not_exists: CreateSchemaIfNotExists::Standard,
+        })
+    }
+
+    /// Returns [`std::result::Result::Ok`] when dialect supports the
+    /// `DROP SCHEMA` with these parameters.
+    #[inline]
+    #[allow(unused_variables)]
+    fn drop_schema(
+        &self,
+        if_exists: bool,
+        behavior: Option<&crate::ast::ddl::DropSchemaBehavior>,
+    ) -> crate::error::Result<()> {
+        if behavior.is_some() {
+            Err(error::Error::write_sql_error(
+                "CASCADE or RESTRICT behaviors in DROP SCHEMA are not supported by this dialect",
+            ))
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -378,4 +414,16 @@ pub enum LikeAnySyntax {
     ArrayConstructor,
     /// `[NOT] (x LIKE ANY (p1, p2) [ESCAPE c])`
     PatternList,
+}
+
+#[derive(Debug)]
+pub enum CreateSchemaIfNotExists {
+    Standard,
+    WrapBy(String, String),
+}
+
+#[derive(Debug)]
+pub struct CreateSchemaFeatures {
+    pub authorization: bool,
+    pub if_not_exists: CreateSchemaIfNotExists,
 }

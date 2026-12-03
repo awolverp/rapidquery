@@ -1,5 +1,7 @@
 use rapidquery_internal::template;
 
+use crate::error;
+
 use super::abc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -42,5 +44,23 @@ impl abc::DialectExt for SQLite {
             crate::ast::expr::BinaryOperator::BitXor => abc::BinaryOperatorSyntax::Unsupported,
             _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),
         }
+    }
+
+    #[inline(never)]
+    fn create_schema_features(
+        &self,
+        _name: &str,
+        _if_not_exists: bool,
+    ) -> crate::error::Result<crate::dialects::abc::CreateSchemaFeatures> {
+        Err(error::Error::write_sql_error("CREATE SCHEMA is not supported by this dialect"))
+    }
+
+    #[inline(never)]
+    fn drop_schema(
+        &self,
+        _if_exists: bool,
+        _behavior: Option<&crate::ast::ddl::DropSchemaBehavior>,
+    ) -> crate::error::Result<()> {
+        Err(error::Error::write_sql_error("DROP SCHEMA is not supported by this dialect"))
     }
 }

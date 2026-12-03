@@ -4,13 +4,11 @@ use crate::dialects::DialectExt;
 use crate::error;
 
 impl super::WriteSQL for data_type::DataType {
-    type Error = error::Error;
-
     fn write_sql<W: super::SQLWriter>(
         &self,
         dialect: &dialects::Dialect,
         out: &mut W,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), error::Error> {
         let raw = self.as_str();
 
         match dialect.supports_data_type(raw) {

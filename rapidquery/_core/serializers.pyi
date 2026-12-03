@@ -36,9 +36,9 @@ class Serializer(typing.Generic[_T]):
             The SQL literal, with no trailing separator.
 
         Raises:
-            TypeError: `object` is not a type this serializer accepts.
-            ValueError: `object` value cannot be written as a literal.
-            NotImplementedError: The dialect has no literal of this kind.
+            rapidquery.exceptions.SerializeError: `object` is not a type this serializer accepts or
+                       `object` value cannot be written as a literal.
+            rapidquery.exceptions.WriteSQLError: Very rare. The dialect has no literal of this kind.
         """
 
     def __eq__(self, value: object, /) -> bool: ...

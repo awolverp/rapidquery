@@ -49,8 +49,8 @@ impl abc::DialectExt for PostgreSQL {
             DataTypeKind::TimeWithoutTimezone if !is_parameterized => {
                 abc::DataTypeResult::Modified(String::from("TIME WITHOUT TIME ZONE"))
             }
-            DataTypeKind::TimestampWithoutTimezone if !is_parameterized => {
-                abc::DataTypeResult::Modified(String::from("TIMESTAMP WITHOUT TIME ZONE"))
+            DataTypeKind::TimestampWithTimezone if !is_parameterized => {
+                abc::DataTypeResult::Modified(String::from("TIMESTAMPTZ"))
             }
             DataTypeKind::TimestampWithoutTimezone if !is_parameterized => {
                 abc::DataTypeResult::Modified(String::from("TIMESTAMP WITHOUT TIME ZONE"))
@@ -97,6 +97,27 @@ impl abc::DialectExt for PostgreSQL {
             abc::LikeAnySyntax::ArrayConstructor
         }
     }
+
+    #[inline]
+    fn create_schema_features(
+        &self,
+        _name: &str,
+        _if_not_exists: bool,
+    ) -> crate::error::Result<crate::dialects::abc::CreateSchemaFeatures> {
+        Ok(abc::CreateSchemaFeatures {
+            authorization: true,
+            if_not_exists: abc::CreateSchemaIfNotExists::Standard,
+        })
+    }
+
+    #[inline]
+    fn drop_schema(
+        &self,
+        _if_exists: bool,
+        _behavior: Option<&crate::ast::ddl::DropSchemaBehavior>,
+    ) -> crate::error::Result<()> {
+        Ok(())
+    }
 }
 
 /// Represents data type family.
@@ -115,8 +136,8 @@ enum DataTypeKind {
     #[strum(serialize = "time without timezone")]
     TimeWithoutTimezone,
 
-    /// Correct version is `timestamp with time zone`
-    #[strum(serialize = "timestamp with timezone")]
+    /// Correct version is `timestamptz`
+    #[strum(serialize = "timestamp with timezone", serialize = "timestamp with time zone")]
     TimestampWithTimezone,
 
     /// Correct version is `timestamp without time zone`

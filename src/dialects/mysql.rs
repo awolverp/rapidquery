@@ -37,8 +37,14 @@ impl abc::DialectExt for MySQL {
 
         match kind {
             DataTypeKind::Supported => abc::DataTypeResult::Supported,
-            DataTypeKind::String if !is_parameterized => {
-                abc::DataTypeResult::Modified(String::from("TEXT"))
+            DataTypeKind::String => {
+                if is_parameterized {
+                    abc::DataTypeResult::Modified(
+                        raw.to_ascii_uppercase().replacen("STRING", "VARCHAR", 1),
+                    )
+                } else {
+                    abc::DataTypeResult::Modified(String::from("TEXT"))
+                }
             }
             DataTypeKind::Boolean => abc::DataTypeResult::Modified(String::from("TINYINT(1)")),
             _ => abc::DataTypeResult::Unsupported,
