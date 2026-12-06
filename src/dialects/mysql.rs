@@ -19,6 +19,7 @@ const CONFIG: abc::Config = abc::Config {
     is_distinct_from: abc::IsDistinctFrom::NullSafeEqual,
     cast_syntax: abc::CastSyntax::CastFunction,
     trim_syntax: abc::TrimSyntax::Function { supports_characters: false },
+    drop_schema_features: abc::DropSchemaFeatures::Supported { if_exists: true, behavior: false },
 };
 
 impl abc::DialectExt for MySQL {

@@ -76,7 +76,7 @@ impl PyDropSchema {
     fn new(
         name: &str,
         if_exists: bool,
-        behavior: Option<from_pyobject::IntoFromStr<ddl::DropSchemaBehavior>>,
+        behavior: Option<from_pyobject::IntoFromStr<ddl::DropBehavior>>,
     ) -> pyo3::PyClassInitializer<Self> {
         let result =
             ddl::DropSchema { name: name.into(), if_exists, behavior: behavior.map(|x| x.0) };

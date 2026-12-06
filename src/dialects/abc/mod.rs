@@ -228,24 +228,6 @@ pub trait DialectExt {
             if_not_exists: CreateSchemaIfNotExists::Standard,
         })
     }
-
-    /// Returns [`std::result::Result::Ok`] when dialect supports the
-    /// `DROP SCHEMA` with these parameters.
-    #[inline]
-    #[allow(unused_variables)]
-    fn drop_schema(
-        &self,
-        if_exists: bool,
-        behavior: Option<&crate::ast::ddl::DropSchemaBehavior>,
-    ) -> crate::error::Result<()> {
-        if behavior.is_some() {
-            Err(error::Error::write_sql_error(
-                "CASCADE or RESTRICT behaviors in DROP SCHEMA are not supported by this dialect",
-            ))
-        } else {
-            Ok(())
-        }
-    }
 }
 
 /// SQL dialect: quoting, literals, and which syntax is legal.
@@ -352,6 +334,10 @@ pub struct Config {
     /// - Function: `TRIM` / `LTRIM` / `RTRIM` `(expr[, chars])`.
     #[define(enum { SqlFrom, Function { supports_characters: bool } })]
     pub trim_syntax: TrimSyntax,
+
+    /// Is `DROP SCHEMA` supported? which features are supported?
+    #[define(enum { Unsupported, Supported { if_exists: bool, behavior: bool } })]
+    pub drop_schema_features: DropSchemaFeatures,
 }
 
 #[derive(Debug)]

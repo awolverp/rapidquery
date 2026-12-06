@@ -21,6 +21,7 @@ const CONFIG: abc::Config = abc::Config {
     is_distinct_from: abc::IsDistinctFrom::Unsupported,
     cast_syntax: abc::CastSyntax::CastFunction,
     trim_syntax: abc::TrimSyntax::SqlFrom,
+    drop_schema_features: abc::DropSchemaFeatures::Unsupported,
 };
 
 impl abc::DialectExt for Oracle {
@@ -132,15 +133,6 @@ impl abc::DialectExt for Oracle {
         _if_not_exists: bool,
     ) -> crate::error::Result<crate::dialects::abc::CreateSchemaFeatures> {
         Err(error::Error::write_sql_error("CREATE SCHEMA is not supported by this dialect"))
-    }
-
-    #[inline(never)]
-    fn drop_schema(
-        &self,
-        _if_exists: bool,
-        _behavior: Option<&crate::ast::ddl::DropSchemaBehavior>,
-    ) -> crate::error::Result<()> {
-        Err(error::Error::write_sql_error("DROP SCHEMA is not supported by this dialect"))
     }
 }
 

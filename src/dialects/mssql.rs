@@ -19,6 +19,7 @@ const CONFIG: abc::Config = abc::Config {
     is_distinct_from: abc::IsDistinctFrom::Standard,
     cast_syntax: abc::CastSyntax::CastFunction,
     trim_syntax: abc::TrimSyntax::SqlFrom,
+    drop_schema_features: abc::DropSchemaFeatures::Supported { if_exists: true, behavior: false },
 };
 
 impl abc::DialectExt for MsSQL {

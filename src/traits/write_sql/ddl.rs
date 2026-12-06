@@ -55,19 +55,40 @@ impl super::WriteSQL for ddl::DropSchema {
         dialect: &dialects::Dialect,
         out: &mut W,
     ) -> Result<(), error::Error> {
-        dialect.drop_schema(self.if_exists, self.behavior.as_ref())?;
+        let config = dialect.config();
 
-        out.write_str("DROP SCHEMA ");
-        if self.if_exists {
-            out.write_str("IF EXISTS ");
+        match config.drop_schema_features {
+            dialects::abc::DropSchemaFeatures::Unsupported => {
+                Err(error::Error::write_sql_error("DROP SCHEMA is not supported by this dialect"))
+            }
+            dialects::abc::DropSchemaFeatures::Supported { if_exists, behavior } => {
+                out.write_str("DROP SCHEMA ");
+
+                if self.if_exists {
+                    if !if_exists {
+                        return Err(error::Error::write_sql_error(
+                            "IF EXISTS in DROP SCHEMA is not supported by this dialect",
+                        ));
+                    }
+
+                    out.write_str("IF EXISTS ");
+                }
+
+                dialect.write_identifier(out, &self.name);
+
+                if let Some(x) = self.behavior {
+                    if !behavior {
+                        return Err(error::Error::write_sql_error(
+                            "CASCADE/RESTRICT in DROP SCHEMA is not supported by this dialect",
+                        ));
+                    }
+
+                    out.write(' ');
+                    out.write_str(x.into());
+                }
+
+                Ok(())
+            }
         }
-        dialect.write_identifier(out, &self.name);
-
-        if let Some(x) = self.behavior {
-            out.write(' ');
-            out.write_str(x.into());
-        }
-
-        Ok(())
     }
 }

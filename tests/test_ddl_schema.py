@@ -88,7 +88,7 @@ class TestDropSchema:
         assert stmt.behavior == "CASCADE"
 
         # Unsupported
-        with pytest.raises(WriteSQLError, match="CASCADE or RESTRICT behaviors in DROP SCHEMA"):
+        with pytest.raises(WriteSQLError, match="CASCADE/RESTRICT in DROP SCHEMA"):
             _ = stmt.to_sql(dialects.MySQL())
 
         # Supported

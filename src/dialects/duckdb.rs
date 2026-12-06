@@ -19,6 +19,7 @@ const CONFIG: abc::Config = abc::Config {
     is_distinct_from: abc::IsDistinctFrom::Standard,
     cast_syntax: abc::CastSyntax::Shorthand,
     trim_syntax: abc::TrimSyntax::Function { supports_characters: true },
+    drop_schema_features: abc::DropSchemaFeatures::Supported { if_exists: true, behavior: true },
 };
 
 impl abc::DialectExt for DuckDB {
@@ -112,15 +113,6 @@ impl abc::DialectExt for DuckDB {
         _has_escape: bool,
     ) -> crate::dialects::abc::LikeSyntax {
         if case_insensitive { abc::LikeSyntax::ILike } else { abc::LikeSyntax::Like }
-    }
-
-    #[inline(always)]
-    fn drop_schema(
-        &self,
-        _if_exists: bool,
-        _behavior: Option<&crate::ast::ddl::DropSchemaBehavior>,
-    ) -> crate::error::Result<()> {
-        Ok(())
     }
 }
 

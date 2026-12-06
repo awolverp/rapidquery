@@ -19,6 +19,7 @@ const CONFIG: abc::Config = abc::Config {
     is_distinct_from: abc::IsDistinctFrom::Standard,
     cast_syntax: abc::CastSyntax::Shorthand,
     trim_syntax: abc::TrimSyntax::SqlFrom,
+    drop_schema_features: abc::DropSchemaFeatures::Supported { if_exists: true, behavior: true },
 };
 
 impl abc::DialectExt for PostgreSQL {
@@ -108,15 +109,6 @@ impl abc::DialectExt for PostgreSQL {
             authorization: true,
             if_not_exists: abc::CreateSchemaIfNotExists::Standard,
         })
-    }
-
-    #[inline]
-    fn drop_schema(
-        &self,
-        _if_exists: bool,
-        _behavior: Option<&crate::ast::ddl::DropSchemaBehavior>,
-    ) -> crate::error::Result<()> {
-        Ok(())
     }
 }
 
