@@ -21,6 +21,20 @@ const CONFIG: abc::Config = abc::Config {
     cast_syntax: abc::CastSyntax::CastFunction,
     trim_syntax: abc::TrimSyntax::Function { supports_characters: true },
     drop_schema_features: abc::DropSchemaFeatures::Unsupported,
+    create_index_features: abc::CreateIndexFeatures {
+        if_not_exists: true,
+        column_order: true,
+        expressions: true,
+        partial: true,
+        include: false,
+        index_type: abc::IndexTypePlacement::Unsupported,
+    },
+    drop_index_features: abc::DropIndexFeatures {
+        if_exists: true,
+        cascade: false,
+        restrict: false,
+        table: abc::DropIndexTable::NameOnly,
+    },
 };
 
 impl abc::DialectExt for SQLite {

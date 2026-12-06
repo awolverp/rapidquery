@@ -131,4 +131,12 @@ pub mod ddl_mod {
     use ddl::PyCreateSchema;
     #[pymodule_export]
     use ddl::PyDropSchema;
+
+    // Index
+    #[pymodule_export]
+    use ddl::PyCreateIndex;
+    #[pymodule_export]
+    use ddl::PyDropIndex;
+    #[pymodule_export]
+    use ddl::PyIndexColumn;
 }

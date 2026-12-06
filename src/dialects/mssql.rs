@@ -20,6 +20,20 @@ const CONFIG: abc::Config = abc::Config {
     cast_syntax: abc::CastSyntax::CastFunction,
     trim_syntax: abc::TrimSyntax::SqlFrom,
     drop_schema_features: abc::DropSchemaFeatures::Supported { if_exists: true, behavior: false },
+    create_index_features: abc::CreateIndexFeatures {
+        if_not_exists: false,
+        column_order: true,
+        expressions: false,
+        partial: true,
+        include: true,
+        index_type: abc::IndexTypePlacement::Unsupported,
+    },
+    drop_index_features: abc::DropIndexFeatures {
+        if_exists: true,
+        cascade: false,
+        restrict: false,
+        table: abc::DropIndexTable::On,
+    },
 };
 
 impl abc::DialectExt for MsSQL {

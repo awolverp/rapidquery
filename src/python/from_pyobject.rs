@@ -29,6 +29,11 @@ pub struct IntoIdent(pub ast::expr::Ident);
 /// Tries to convert `str` into `T` using [`std::str::FromStr`].
 pub struct IntoFromStr<T: std::str::FromStr>(pub T);
 
+/// Native [`ast::ddl::IndexColumn`] extracted from Python.
+///
+/// Accepts `IndexColumn`, `str` (becomes an `Ident`), or `Expr`.
+pub struct IntoIndexColumn(pub ast::ddl::IndexColumn);
+
 /// # Safety
 /// `ptr` must be a live, non-null borrowed Python object with the GIL held.
 #[cold]
@@ -294,6 +299,23 @@ impl<'a, 'py> pyo3::FromPyObject<'a, 'py> for IntoIdent {
             ExtractedIdentArgument::Ident(ident) => Ok(Self(ident)),
             ExtractedIdentArgument::Part(part) => Ok(Self(ast::expr::Ident::from(part))),
         }
+    }
+}
+
+impl<'a, 'py> pyo3::FromPyObject<'a, 'py> for IntoIndexColumn {
+    type Error = error::Error;
+
+    #[inline]
+    fn extract(obj: pyo3::prelude::Borrowed<'a, 'py, pyo3::PyAny>) -> error::Result<Self> {
+        unsafe {
+            if crate::typeref::check_exact(obj.as_ptr(), crate::typeref::DDL_INDEX_COLUMN_TYPE) {
+                let col = obj.cast_unchecked::<super::ddl::PyIndexColumn>();
+                return Ok(Self(col.get().0.clone()));
+            }
+        }
+
+        let expr = extract_expr(obj, true, false)?;
+        Ok(Self(ast::ddl::IndexColumn { column: expr, order: ast::ddl::Order::Asc }))
     }
 }
 

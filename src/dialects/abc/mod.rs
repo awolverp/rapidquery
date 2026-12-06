@@ -232,7 +232,7 @@ pub trait DialectExt {
 
 /// SQL dialect: quoting, literals, and which syntax is legal.
 #[rapidquery_macros::define_options]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     /// Positional parameter template e.g. `'?{}'` or `'?'`.
     ///
@@ -338,6 +338,12 @@ pub struct Config {
     /// Is `DROP SCHEMA` supported? which features are supported?
     #[define(enum { Unsupported, Supported { if_exists: bool, behavior: bool } })]
     pub drop_schema_features: DropSchemaFeatures,
+
+    /// Features supported for `CREATE INDEX`.
+    pub create_index_features: CreateIndexFeatures,
+
+    /// Features supported for `DROP INDEX`.
+    pub drop_index_features: DropIndexFeatures,
 }
 
 #[derive(Debug)]
@@ -412,4 +418,36 @@ pub enum CreateSchemaIfNotExists {
 pub struct CreateSchemaFeatures {
     pub authorization: bool,
     pub if_not_exists: CreateSchemaIfNotExists,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IndexTypePlacement {
+    Unsupported,
+    BeforeColumns,
+    AfterColumns,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CreateIndexFeatures {
+    pub if_not_exists: bool,
+    pub column_order: bool,
+    pub expressions: bool,
+    pub partial: bool,
+    pub include: bool,
+    pub index_type: IndexTypePlacement,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropIndexTable {
+    NameOnly,
+    On,
+    Qualified,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DropIndexFeatures {
+    pub if_exists: bool,
+    pub cascade: bool,
+    pub restrict: bool,
+    pub table: DropIndexTable,
 }

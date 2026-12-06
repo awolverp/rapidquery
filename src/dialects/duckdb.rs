@@ -20,6 +20,20 @@ const CONFIG: abc::Config = abc::Config {
     cast_syntax: abc::CastSyntax::Shorthand,
     trim_syntax: abc::TrimSyntax::Function { supports_characters: true },
     drop_schema_features: abc::DropSchemaFeatures::Supported { if_exists: true, behavior: true },
+    create_index_features: abc::CreateIndexFeatures {
+        if_not_exists: true,
+        column_order: true,
+        expressions: true,
+        partial: false,
+        include: false,
+        index_type: abc::IndexTypePlacement::AfterColumns,
+    },
+    drop_index_features: abc::DropIndexFeatures {
+        if_exists: true,
+        cascade: true,
+        restrict: false,
+        table: abc::DropIndexTable::NameOnly,
+    },
 };
 
 impl abc::DialectExt for DuckDB {

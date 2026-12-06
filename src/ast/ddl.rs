@@ -68,6 +68,16 @@ pub struct IndexColumn {
     pub order: Order,
 }
 
+impl IndexColumn {
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        if self.order != other.order {
+            return Ok(false);
+        }
+        self.column.python_eq(py, &other.column)
+    }
+}
+
 /// Represents a `CREATE INDEX` statement.
 ///
 /// ```ignore
@@ -106,4 +116,59 @@ pub struct CreateIndex {
     ///
     /// Placement depends on the dialect: before the column list, or after it.
     pub index_type: Option<arcstr::ArcStr>,
+}
+
+impl CreateIndex {
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        if self.name != other.name
+            || self.unique != other.unique
+            || self.if_not_exists != other.if_not_exists
+            || self.table_name != other.table_name
+            || self.include != other.include
+            || self.index_type != other.index_type
+            || self.columns.len() != other.columns.len()
+        {
+            return Ok(false);
+        }
+
+        match (&self.predicate, &other.predicate) {
+            (Some(a), Some(b)) => {
+                if !a.python_eq(py, b)? {
+                    return Ok(false);
+                }
+            }
+            (None, None) => {}
+            _ => return Ok(false),
+        }
+
+        for (a, b) in self.columns.iter().zip(other.columns.iter()) {
+            if !a.python_eq(py, b)? {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    }
+}
+
+/// Represents a `DROP INDEX` statement.
+///
+/// ```ignore
+/// DROP INDEX [IF EXISTS] <name> [ON <table>] [CASCADE | RESTRICT]
+/// DROP INDEX [IF EXISTS] <table>.<name> [CASCADE | RESTRICT]
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DropIndex {
+    /// Index name. One identifier.
+    pub name: arcstr::ArcStr,
+
+    /// Table name. Required for `ON` and `table.name` dialects, rejected for name-only dialects.
+    pub table_name: Option<expr::Ident>,
+
+    /// `IF EXISTS`.
+    pub if_exists: bool,
+
+    /// `CASCADE` or `RESTRICT`.
+    pub behavior: Option<DropBehavior>,
 }
