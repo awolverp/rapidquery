@@ -1,3 +1,5 @@
+//! PyO3 wrappers for value serializers.
+
 use rapidquery_internal::pyutils;
 
 use crate::ast::expr;

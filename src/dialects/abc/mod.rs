@@ -1,3 +1,9 @@
+//! Abstract base dialect interface ([`DialectExt`]) and static [`Config`] schema.
+//!
+//! Guidelines for dialect options:
+//! - Prefer fields on [`Config`] when behavior depends only on the dialect.
+//! - Add a method on [`DialectExt`] when behavior depends on runtime AST arguments.
+
 use rapidquery_internal::template;
 
 mod data_type;
@@ -367,6 +373,7 @@ pub struct Config {
     pub referential_action: bool,
 }
 
+/// See [`DialectExt::supports_data_type`] for details
 #[derive(Debug)]
 pub enum DataTypeResult {
     Supported,
@@ -374,6 +381,7 @@ pub enum DataTypeResult {
     Unsupported,
 }
 
+/// See [`DialectExt::write_chrono`] for details
 #[derive(Debug)]
 pub enum ChronoType {
     Time(chrono::NaiveTime),
@@ -382,6 +390,7 @@ pub enum ChronoType {
     AwareDatetime(chrono::DateTime<chrono::FixedOffset>),
 }
 
+/// See [`DialectExt::tuple_tokens`] for details
 #[derive(Debug)]
 pub struct TupleTokens<'a> {
     pub min_length: u8,
@@ -389,6 +398,7 @@ pub struct TupleTokens<'a> {
     pub end: &'a str,
 }
 
+/// See [`DialectExt::unary_operator_syntax`] for details
 #[derive(Debug)]
 pub enum UnaryOperatorSyntax<'a> {
     Unsupported,
@@ -400,6 +410,7 @@ pub enum UnaryOperatorSyntax<'a> {
     Function(&'a str),
 }
 
+/// See [`DialectExt::binary_operator_syntax`] for details
 #[derive(Debug)]
 pub enum BinaryOperatorSyntax<'a> {
     Unsupported,
@@ -409,6 +420,7 @@ pub enum BinaryOperatorSyntax<'a> {
     Function(&'a str),
 }
 
+/// See [`DialectExt::like_syntax`] for details
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LikeSyntax {
     /// `x [NOT] LIKE p [ESCAPE c]`
@@ -419,6 +431,7 @@ pub enum LikeSyntax {
     LikeLower,
 }
 
+/// See [`DialectExt::like_any_syntax`] for details
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LikeAnySyntax {
     /// `(x LIKE p1 OR x LIKE p2)` — delegates each arm to `like_syntax`
@@ -429,21 +442,31 @@ pub enum LikeAnySyntax {
     PatternList,
 }
 
+/// How `CREATE SCHEMA` is rendered
 #[rapidquery_macros::define_options]
 #[derive(Debug)]
 pub struct CreateSchemaFeatures {
+    /// Supports `AUTHORIZATION ...` clause
     pub authorization: bool,
 
+    /// How we should support `IF NOT EXISTS` clause?
     #[define(enum { Standard, WrapBy(String, String) })]
     pub if_not_exists: CreateSchemaIfNotExists,
 }
 
+/// How `CREATE TABLE` is rendered
 #[rapidquery_macros::define_options]
 #[derive(Debug)]
 pub struct CreateTableFeatures {
+    /// The right `TEMPORARY` keyword for the dialect
+    ///
+    /// `None` means not supported
     pub temporary: Option<&'static str>,
+
+    /// Does dialect support `COMMENT <comment>` clause?
     pub comment: bool,
 
+    /// How we should support `IF NOT EXISTS` clause?
     #[define(enum { Standard, WrapBy(String, String) })]
     pub if_not_exists: CreateTableIfNotExists,
 }
@@ -459,24 +482,41 @@ pub struct ColumnFeatures {
     pub features: ColumnFeatureFlags,
 }
 
+/// How `CREATE INDEX` is rendered
 #[rapidquery_macros::define_options]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreateIndexFeatures {
+    /// Whether `IF NOT EXISTS` is supported
     pub if_not_exists: bool,
+
+    /// Whether column order is supported
     pub column_order: bool,
+
+    /// Whether expressions are supported as INDEX columns
     pub expressions: bool,
+
+    /// Whether partial indexes are supported
     pub partial: bool,
+
+    /// Whether `INCLUDE ...` clause is supported
     pub include: bool,
 
+    /// Specifies the position of index types when supported
     #[define(enum { Unsupported, BeforeColumns, AfterColumns })]
     pub index_type: IndexTypePlacement,
 }
 
+/// How `DROP INDEX` is rendered
 #[rapidquery_macros::define_options]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DropIndexFeatures {
+    /// Whether `IF EXISTS` is supported
     pub if_exists: bool,
+
+    /// Whether `CASCADE` clause is supported
     pub cascade: bool,
+
+    /// Whether `RESTRICT` clause is supported
     pub restrict: bool,
 
     #[define(enum { NameOnly, On, Qualified })]

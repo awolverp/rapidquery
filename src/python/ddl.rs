@@ -1,3 +1,5 @@
+//! PyO3 wrappers for DDL statements, columns, and table constraints.
+
 use rapidquery_internal::pyutils;
 
 use crate::ast::ddl;

@@ -1,4 +1,4 @@
-//! Serialize trait & functions
+//! Value serialization trait and built-in serializer dispatch.
 
 use rapidquery_internal::pyutils;
 use rapidquery_internal::write::RqWrite;

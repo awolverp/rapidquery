@@ -1,4 +1,4 @@
-//! An internal little, panic-free, and faster version of `std::fmt::Write`
+//! Minimal, panic-free, fast alternative to `std::fmt::Write` for SQL output.
 
 pub trait RqWrite {
     /// Writes a [`char`] into this writer.
@@ -21,8 +21,8 @@ pub trait RqWrite {
 
     /// Writes a [`std::fmt::Arguments<'_>`] into this writer.
     ///
-    /// Prefer [`write_int`] and [`write_float`] when you have integer/float in
-    /// your arguments. That way is so much faster.
+    /// Prefer [`RqWrite::write_int`] and [`RqWrite::write_float`] when formatting
+    /// integers or floats directly, as they avoid `core::fmt` overhead.
     #[inline(always)]
     fn write_fmt(&mut self, args: std::fmt::Arguments<'_>) {
         let s = std::fmt::format(args);

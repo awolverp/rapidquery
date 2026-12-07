@@ -1,3 +1,5 @@
+//! PyO3 bindings and `rapidquery._core` submodule definitions.
+
 mod error;
 
 pub mod from_pyobject;

@@ -1,4 +1,4 @@
-//! Allocation-conscious string replacement that writes directly to a `write::RqWrite`.
+//! Allocation-conscious string templates that write directly to a [`write::RqWrite`].
 
 use super::write;
 

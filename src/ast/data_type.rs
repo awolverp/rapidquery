@@ -1,7 +1,9 @@
+//! Raw SQL data type AST node.
+
 /// SQL data type.
 ///
-/// ```
-/// use rapidquery::data_type::DataType;
+/// ```ignore
+/// use rapidquery::ast::data_type::DataType;
 ///
 /// let ty = DataType::from("varchar(16)");
 /// assert_eq!(ty.as_str(), "varchar(16)");

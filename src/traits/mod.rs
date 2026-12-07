@@ -1,3 +1,5 @@
+//! Core rendering and serialization traits implemented on AST types.
+
 mod python_repr;
 pub use python_repr::PythonRepr;
 

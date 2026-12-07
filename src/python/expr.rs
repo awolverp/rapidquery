@@ -1,3 +1,5 @@
+//! PyO3 wrappers for SQL expression nodes.
+
 use pyo3::IntoPyObject;
 use rapidquery_internal::pyutils;
 

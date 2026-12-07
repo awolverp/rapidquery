@@ -1,3 +1,5 @@
+//! Shared byte/string/identifier escaping helpers for dialect writers.
+
 use rapidquery_internal::write::RqWrite;
 
 const HEX_DIGITS: &[u8; 16] = b"0123456789ABCDEF";

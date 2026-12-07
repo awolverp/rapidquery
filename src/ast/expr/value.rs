@@ -1,3 +1,9 @@
+//! SQL literal value and serializer tag AST types.
+//!
+//! [`Value`] pairs a Python object (`PyObject`) with a [`ValueSerializer`]
+//! describing how it should be rendered in non-parameterized SQL; parameterized
+//! queries ignore [`ValueSerializer`] and bind [`Value::object`] directly.
+
 use rapidquery_internal::pyutils;
 
 /// PyObject value kind. Helpful to detect related serializer to serialize object.

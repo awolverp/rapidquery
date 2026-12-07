@@ -1,5 +1,3 @@
-//! PyO3 shortcuts and helpers
-
 /// Type alias for `pyo3::Py<pyo3::PyAny>`
 pub type PyObject = pyo3::Py<pyo3::PyAny>;
 

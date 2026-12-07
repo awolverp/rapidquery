@@ -1,3 +1,5 @@
+//! SQL expression AST definitions.
+
 mod ident;
 pub use ident::Ident;
 pub use ident::IdentPart;

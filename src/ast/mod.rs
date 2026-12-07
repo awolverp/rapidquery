@@ -1,4 +1,4 @@
-//! SQL ASTs implementations
+//! SQL Abstract Syntax Tree (AST) node definitions.
 
 pub mod data_type;
 pub mod ddl;

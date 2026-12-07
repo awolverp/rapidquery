@@ -1,3 +1,5 @@
+//! Python exception definitions and `crate::error::Error -> PyErr` conversion.
+
 use crate::error;
 
 pyo3::create_exception!(

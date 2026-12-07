@@ -1,3 +1,5 @@
+//! SQLite SQL dialect configuration and [`abc::DialectExt`] implementation.
+
 use rapidquery_internal::template;
 
 use crate::error;

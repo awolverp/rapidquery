@@ -1,3 +1,5 @@
+//! Python `__repr__` formatting trait for AST nodes.
+
 mod ddl;
 mod expr;
 

@@ -1,4 +1,15 @@
-//! Interned `PyTypeObject*` cache.
+//! Interned `PyTypeObject*` cache populated once during Python module initialization.
+//!
+//! Storing raw `PyTypeObject*` pointers lets extractors in
+//! [`crate::python::from_pyobject`] and serializers in [`crate::traits`] run fast
+//! pointer-equality checks (`check_exact` / `check`) without repeated Python
+//! imports or type lookups.
+//!
+//! # Safety
+//!
+//! Pointers are written once by [`initialize_typeref`] inside `#[pymodule_init]`
+//! under `std::sync::Once` with the GIL held, and only read afterwards for the
+//! lifetime of the extension module.
 
 pub(crate) static mut SERIALIZER_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 pub(crate) static mut VALUE_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();

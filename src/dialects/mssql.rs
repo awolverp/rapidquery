@@ -1,3 +1,5 @@
+//! Microsoft SQL Server (T-SQL) dialect configuration and [`abc::DialectExt`] implementation.
+
 use rapidquery_internal::template;
 use rapidquery_internal::write::RqWrite;
 

@@ -40,47 +40,46 @@ pub struct Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
+    /// Creates a new [`Error`]
     #[cold]
     #[inline(never)]
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
         Self { data: Box::new(ErrorData::Message { message: message.into(), kind }) }
     }
 
+    /// Shorthand for `Self::new(ErrorKind::SerializeError, message)`
     #[cold]
     #[inline(never)]
     pub fn serialize_error(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::SerializeError, message)
     }
 
+    /// Shorthand for `Self::new(ErrorKind::WriteSQLError, message)`
     #[cold]
     #[inline(never)]
     pub fn write_sql_error(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::WriteSQLError, message)
     }
 
+    /// Shorthand for `Self::new(ErrorKind::IndexError, message)`
     #[cold]
     #[inline(never)]
     pub fn index_error(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::IndexError, message)
     }
 
+    /// Shorthand for `Self::new(ErrorKind::TypeError, message)`
     #[cold]
     #[inline(never)]
     pub fn type_error(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::TypeError, message)
     }
 
+    /// Shorthand for `Self::new(ErrorKind::ValueError, message)`
     #[cold]
     #[inline(never)]
     pub fn value_error(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::ValueError, message)
-    }
-
-    pub fn kind(&self) -> Option<ErrorKind> {
-        match &*self.data {
-            ErrorData::Message { kind, .. } => Some(*kind),
-            ErrorData::Python(_) => None,
-        }
     }
 }
 

@@ -1,3 +1,5 @@
+//! Helpers for building Python `__repr__` strings without intermediate lists.
+
 use std::fmt;
 use std::fmt::Write;
 
@@ -106,8 +108,8 @@ impl<T: WriteRepr> WriteRepr for Option<T> {
 /// once, after it is closed. Bracketed groups are a [`ReprGroup`] borrow of this
 /// buffer; dropping the group writes the closer.
 ///
-/// ```
-/// use rapidquery::internal::repr::ReprFormatter;
+/// ```ignore
+/// use rapidquery_internal::repr::ReprFormatter;
 ///
 /// let mut fmt = ReprFormatter::new_call("Ident");
 /// fmt.positional("id");

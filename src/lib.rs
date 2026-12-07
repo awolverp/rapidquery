@@ -1,31 +1,54 @@
+//! RapidQuery: a fast, multi-dialect Python SQL query builder backed by Rust.
+//!
+//! # Architecture & Layering
+//!
+//! ```text
+//!                      +--------------------+
+//!                      |       python       |  PyO3 classes, extractors, module init
+//!                      +---------+----------+
+//!                                |
+//!          +---------------------+---------------------+
+//!          v                                           v
+//! +--------------------+                     +--------------------+
+//! |       traits       |                     |      typeref       |
+//! |  serialize         |                     |  interned Python   |
+//! |  write_sql         |                     |  type pointers     |
+//! |  python_repr       |                     +--------------------+
+//! +---------+----------+
+//!           |
+//!           v
+//! +--------------------+
+//! |      dialects      |  DialectExt, Config, DuckDB/MsSQL/MySQL/Oracle/PG/SQLite
+//! +---------+----------+
+//!           |
+//!           v
+//! +--------------------+
+//! |        ast         |  Expr, DDL statements, DataType (plain Rust data types)
+//! +---------+----------+
+//!           |
+//!           v
+//! +--------------------+
+//! |       error        |  Unified Error, ErrorKind, and Result alias
+//! +--------------------+
+//! ```
+//!
+//! # How a Query Travels from Python to SQL
+//!
+//! 1. **Construction (`python` -> `ast`)**: Python calls constructors on classes
+//!    in [`python::expr`] or [`python::ddl`].
+//!
+//! 2. **Dialect rules (`dialects`)**: Each supported database implements
+//!    [`dialects::DialectExt`] and holds a static [`dialects::abc::Config`].
+//!
+//! 3. **SQL rendering (`traits::write_sql` + `traits::serialize`)**: Calling
+//!    `.to_sql(dialect)`/`.build(dialect)` creates writer and invokes [`traits::WriteSQL::write_sql`].
+//!
+//! 4. **Debugging (`traits::python_repr`)**: Python's `repr()` delegates to
+//!    [`traits::PythonRepr::python_repr`], producing constructor-style output.
+
 #![allow(unsafe_op_in_unsafe_fn)]
 #![allow(stable_features)] // optimize_attribute is stable since 1.102 nightly
 #![cfg_attr(feature = "nightly", feature(optimize_attribute))]
-
-// # Architecture
-// - `error`: depends on nothing
-//  Error types for the crate.
-//
-// - `ast`: depends on `error`
-//  SQL ASTs implementations.
-//
-// - `dialect`: depends on `ast`, `error`
-//  Dialect configurations & implementations. Features & hooks.
-//
-// - `traits/serialize`: depends on `dialect`, `ast`, `error`
-//  `Serialize` trait and implement it on necessary ASTs (such as ValueSerializer).
-//
-// - `traits/write_sql`: depends on `dialect`, `ast`, `traits/serialize`, `error`
-//  defines `WriteSQL` trait and implements it on ASTs.
-//
-// - `traits/python_repr`: depends on `dialect`, `ast`, `traits/serialize`, `error`
-//  defines `PythonRepr` trait and implements it on ASTs.
-//
-// - `python`: depends on all
-//  Bridge ASTs, dialects, and serializers to Python.
-//
-// ## Typeref
-// We keep an interned cache of all required `PyTypeObject`s in `typeref`.
 
 pub mod ast;
 pub mod dialects;

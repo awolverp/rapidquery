@@ -1,3 +1,15 @@
+//! Procedural macros used across `rapidquery`.
+//!
+//! - [`pyclass`]: Attribute macro wrapping `#[pyo3::pyclass]` with a required `"module.Class"`
+//!   path (and `gil_used = false` support).
+//!
+//! - [`pyclass_dispatch!`]: Generates a parent `#[pyclass]` enum wrapper plus concrete Python subclasses
+//!   for each enum variant.
+//!
+//! - [`cust_protocol!`]: Fast CPython attribute-protocol check.
+//!
+//! - [`define_options`]: Attribute macro generating fieldless `enum` and `bitflags` helper types inline.
+
 use proc_macro::TokenStream;
 
 mod cust_protocol;

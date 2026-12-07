@@ -1,3 +1,6 @@
+//! Low-level CPython C-API value serializers for integers, floats, strings,
+//! dates/times, JSON, arrays, bytes, UUIDs, bits, and custom callbacks.
+
 use rapidquery_internal::pyutils;
 use rapidquery_internal::write::RqWrite;
 

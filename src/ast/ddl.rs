@@ -1,6 +1,9 @@
+//! Data Definition Language (DDL) AST definitions.
+
 use super::data_type;
 use super::expr;
 
+/// Compares two [`Option<expr::Expr>`] using Expr::python_eq method
 fn option_expr_eq(
     py: pyo3::Python<'_>,
     a: Option<&expr::Expr>,

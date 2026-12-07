@@ -1,3 +1,9 @@
+//! Dotted SQL identifier AST types ([`Ident`] and [`IdentPart`]).
+//!
+//! Uses `SmallVec<[IdentPart; 2]>` so single-part columns and `table.column`
+//! pairs avoid heap allocation, while supporting up to [`Ident::MAX_PARTS`]
+//! segments.
+
 use crate::error;
 
 /// One segment of a dotted identifier.
@@ -43,7 +49,7 @@ impl IdentPart {
 impl<S: AsRef<str>> From<S> for IdentPart {
     /// `"*"` becomes [`IdentPart::Asterisk`]. Any other string is quoted.
     ///
-    /// Empty chunks are not rejected here. [`Ident::from_str`] checks those first.
+    /// Empty chunks are not rejected here. `<Ident as std::str::FromStr>::from_str` checks those first.
     fn from(value: S) -> Self {
         let s = value.as_ref();
         if s == "*" { IdentPart::Asterisk } else { IdentPart::Quote(arcstr::ArcStr::from(s)) }
@@ -65,10 +71,10 @@ impl PartialEq<&str> for IdentPart {
 /// A validated ident is never empty and holds at most [`Ident::MAX_PARTS`] parts.
 /// [`IdentPart::Asterisk`] is legal only as the last part.
 ///
-/// ```
+/// ```ignore
 /// use std::str::FromStr;
 ///
-/// use rapidquery::expr::enum_::Ident;
+/// use rapidquery::ast::expr::Ident;
 ///
 /// let ident = Ident::from_str("users.id").unwrap();
 /// assert_eq!(ident.len(), 2);

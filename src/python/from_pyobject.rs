@@ -1,3 +1,5 @@
+//! Fast PyO3 `FromPyObject` extractors converting Python arguments into AST nodes.
+
 use std::str::FromStr;
 
 use rapidquery_internal::json;

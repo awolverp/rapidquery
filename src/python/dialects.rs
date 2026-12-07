@@ -1,3 +1,5 @@
+//! PyO3 wrappers for SQL dialects (`rapidquery._core.dialects`).
+
 use std::hash::Hasher;
 
 use crate::dialects;

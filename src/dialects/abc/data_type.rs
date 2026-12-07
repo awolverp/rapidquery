@@ -1,3 +1,10 @@
+//! Allocation-free SQL data type normalizer and classifier.
+//!
+//! [`detect_data_type_kind`] normalizes a user-supplied type string (stripping
+//! modifiers, parameter lists `(..)`, array suffixes, and `PG_CATALOG.`) in a
+//! single byte pass into a small fixed stack buffer before parsing it via
+//! [`DataTypeKindProtocol`].
+
 pub trait DataTypeKindProtocol: std::str::FromStr {
     fn array() -> Self;
     fn interval() -> Self;

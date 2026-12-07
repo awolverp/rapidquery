@@ -1,4 +1,4 @@
-//! Dialect configurations & implementations
+//! SQL dialect configurations and implementations.
 
 pub mod abc;
 pub use abc::DialectExt;

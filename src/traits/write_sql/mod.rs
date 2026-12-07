@@ -1,3 +1,5 @@
+//! SQL rendering trait and writer implementations.
+
 use rapidquery_internal::pyutils;
 use rapidquery_internal::write::RqWrite;
 
@@ -45,7 +47,7 @@ pub trait WriteSQL {
 
 /// SQL buffer that inlines values. It does not keep a parameter list.
 ///
-/// Build one with a Python token, append text through [`SqlWriter`], then take
+/// Build one with a Python token, append text through [`SQLWriter`], then take
 /// the string with [`Self::into_string`].
 pub struct Buffered<'py> {
     py: pyo3::Python<'py>,
