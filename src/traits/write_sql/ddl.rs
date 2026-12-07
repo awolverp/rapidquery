@@ -463,3 +463,79 @@ impl super::WriteSQL for ddl::Constraint {
         Ok(())
     }
 }
+
+impl super::WriteSQL for ddl::CreateTable {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let config = dialect.config();
+        let temporary = if self.temporary {
+            let Some(kw) = config.table_temporary else {
+                return Err(error::Error::write_sql_error(
+                    "temporary tables are not supported by this dialect",
+                ));
+            };
+            Some(kw)
+        } else {
+            None
+        };
+
+        let if_not_exists = if self.if_not_exists {
+            Some(dialect.create_table_if_not_exists(&self.name)?)
+        } else {
+            None
+        };
+
+        if let Some(dialects::abc::CreateSchemaIfNotExists::WrapBy(start, _)) = &if_not_exists {
+            out.write_str(start.as_str());
+        }
+
+        out.write_str("CREATE ");
+
+        if let Some(kw) = temporary {
+            out.write_str(kw);
+            out.write(' ');
+        }
+
+        out.write_str("TABLE ");
+
+        if matches!(if_not_exists, Some(dialects::abc::CreateSchemaIfNotExists::Standard)) {
+            out.write_str("IF NOT EXISTS ");
+        }
+
+        self.name.write_sql(dialect, out)?;
+
+        out.write_str(" (");
+        for (index, column) in self.columns.iter().enumerate() {
+            if index > 0 {
+                out.write_str(", ");
+            }
+            column.write_sql(dialect, out)?;
+        }
+        for constraint in &self.constraints {
+            out.write_str(", ");
+            constraint.write_sql(dialect, out)?;
+        }
+        out.write(')');
+
+        if let Some(comment) = &self.comment
+            && config.table_features.contains(dialects::abc::TableFeatures::TABLE_COMMENT)
+        {
+            out.write_str(" COMMENT ");
+            dialect.write_string_literal(out, comment);
+        }
+
+        if let Some(extra) = &self.extra {
+            out.write(' ');
+            out.write_str(extra);
+        }
+
+        if let Some(dialects::abc::CreateSchemaIfNotExists::WrapBy(_, end)) = &if_not_exists {
+            out.write_str(end.as_str());
+        }
+
+        Ok(())
+    }
+}

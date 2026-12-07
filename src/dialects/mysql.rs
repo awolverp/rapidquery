@@ -35,9 +35,11 @@ const CONFIG: abc::Config = abc::Config {
         table: abc::DropIndexTable::On,
     },
     column_auto_increment: Some("AUTO_INCREMENT"),
+    table_temporary: Some("TEMPORARY"),
     table_features: abc::TableFeatures::GENERATED_COLUMN
         .union(abc::TableFeatures::COLUMN_COMMENT)
-        .union(abc::TableFeatures::REFERENTIAL_ACTION),
+        .union(abc::TableFeatures::REFERENTIAL_ACTION)
+        .union(abc::TableFeatures::TABLE_COMMENT),
 };
 
 impl abc::DialectExt for MySQL {

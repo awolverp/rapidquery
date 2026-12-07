@@ -228,6 +228,16 @@ pub trait DialectExt {
             if_not_exists: CreateSchemaIfNotExists::Standard,
         })
     }
+
+    /// How `CREATE TABLE IF NOT EXISTS` is rendered.
+    #[inline]
+    #[allow(unused_variables)]
+    fn create_table_if_not_exists(
+        &self,
+        name: &crate::ast::expr::Ident,
+    ) -> crate::error::Result<crate::dialects::abc::CreateSchemaIfNotExists> {
+        Ok(CreateSchemaIfNotExists::Standard)
+    }
 }
 
 /// SQL dialect: quoting, literals, and which syntax is legal.
@@ -348,8 +358,11 @@ pub struct Config {
     /// Syntax for auto-increment / identity columns, or `None` if unsupported.
     pub column_auto_increment: Option<&'static str>,
 
+    /// Keyword used for temporary tables (e.g. `TEMPORARY`), or `None` if unsupported.
+    pub table_temporary: Option<&'static str>,
+
     /// Table and column capabilities.
-    #[define(bits { GENERATED_COLUMN, COLUMN_COMMENT, REFERENTIAL_ACTION })]
+    #[define(bits { GENERATED_COLUMN, COLUMN_COMMENT, REFERENTIAL_ACTION, TABLE_COMMENT })]
     pub table_features: TableFeatures,
 }
 

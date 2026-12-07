@@ -36,6 +36,7 @@ const CONFIG: abc::Config = abc::Config {
         table: abc::DropIndexTable::NameOnly,
     },
     column_auto_increment: Some("AUTOINCREMENT"),
+    table_temporary: Some("TEMPORARY"),
     table_features: abc::TableFeatures::GENERATED_COLUMN
         .union(abc::TableFeatures::REFERENTIAL_ACTION),
 };

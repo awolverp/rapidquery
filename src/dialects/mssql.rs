@@ -35,6 +35,7 @@ const CONFIG: abc::Config = abc::Config {
         table: abc::DropIndexTable::On,
     },
     column_auto_increment: Some("IDENTITY(1,1)"),
+    table_temporary: None,
     table_features: abc::TableFeatures::REFERENTIAL_ACTION,
 };
 
@@ -125,6 +126,36 @@ impl abc::DialectExt for MsSQL {
         }
 
         Ok(abc::CreateSchemaFeatures { authorization: true, if_not_exists: if_not_exists_enum })
+    }
+
+    fn create_table_if_not_exists(
+        &self,
+        name: &crate::ast::expr::Ident,
+    ) -> crate::error::Result<crate::dialects::abc::CreateSchemaIfNotExists> {
+        let mut ident = String::new();
+        for (index, part) in name.parts().iter().enumerate() {
+            if index > 0 {
+                ident.push('.');
+            }
+            match part {
+                crate::ast::expr::IdentPart::Quote(s) => {
+                    // MsSQL expects string literal for OBJECT_ID function, not a identifier
+                    let mut tmp = String::with_capacity(s.len());
+                    self.write_string_literal(&mut tmp, s);
+                    ident.push_str(&tmp[2..tmp.len() - 1]);
+                }
+                crate::ast::expr::IdentPart::Unquote(s) => ident.push_str(s),
+                crate::ast::expr::IdentPart::Asterisk => {
+                    return Err(crate::error::Error::write_sql_error("invalid table name `*`"));
+                }
+            }
+        }
+
+        let mut start = String::from("IF OBJECT_ID(");
+        self.write_string_literal(&mut start, &ident);
+        start.push_str(", 'U') IS NULL BEGIN ");
+
+        Ok(abc::CreateSchemaIfNotExists::WrapBy(start, String::from("; END;")))
     }
 }
 

@@ -201,3 +201,30 @@ impl super::PythonRepr for ddl::Constraint {
         }
     }
 }
+
+impl super::PythonRepr for ddl::CreateTable {
+    type Error = pyo3::PyErr;
+
+    fn python_repr(
+        &self,
+        py: pyo3::Python,
+    ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
+        let mut fmt = rapidquery_internal::repr::ReprFormatter::new_call("CreateTable");
+
+        fmt.positional(self.name.python_repr(py).map_err(|e| match e {})?);
+
+        for column in &self.columns {
+            fmt.positional(column.python_repr(py)?);
+        }
+        for constraint in &self.constraints {
+            fmt.positional(constraint.python_repr(py)?);
+        }
+
+        fmt.keyword_true("if_not_exists", self.if_not_exists)
+            .keyword_true("temporary", self.temporary)
+            .keyword("comment", self.comment.as_deref())
+            .keyword("extra", self.extra.as_deref());
+
+        Ok(fmt)
+    }
+}

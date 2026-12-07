@@ -459,3 +459,63 @@ class CheckConstraint(Constraint):
     @property
     def expression(self) -> Expr:
         """Predicate inside ``CHECK (...)``."""
+
+@typing.final
+class CreateTable(DataDefinitionLanguage):
+    """``CREATE TABLE`` statement.
+
+    Examples:
+        >>> from rapidquery.ddl import Column, CreateTable
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> CreateTable("users", Column("id", "INTEGER", primary_key=True)).to_sql(PostgreSQL())
+        'CREATE TABLE "users" ("id" INTEGER PRIMARY KEY NOT NULL)'
+    """
+
+    def __new__(
+        cls: type[Self],
+        name: _IntoIdent,
+        *args: Column | Constraint,
+        if_not_exists: bool = False,
+        temporary: bool = False,
+        comment: str | None = None,
+        extra: str | None = None,
+    ) -> Self:
+        """Construct a ``CREATE TABLE`` statement.
+
+        Args:
+            name: Table name identifier.
+            *args: Column definitions and table-level constraints (at least one ``Column`` is required).
+            if_not_exists: Emit ``IF NOT EXISTS`` (on MsSQL, wraps with ``IF OBJECT_ID(..., 'U') IS NULL BEGIN ...; END;``).
+            temporary: Emit dialect temporary table keyword (raises ``WriteSQLError`` if unsupported).
+            comment: Table comment (emitted on dialects supporting inline table comments; ignored otherwise).
+            extra: Extra raw SQL appended after the other clauses.
+        """
+        ...
+
+    @property
+    def name(self) -> Ident:
+        """Table identifier."""
+
+    @property
+    def columns(self) -> tuple[Column, ...]:
+        """Column definitions."""
+
+    @property
+    def constraints(self) -> tuple[Constraint, ...]:
+        """Table-level constraints."""
+
+    @property
+    def if_not_exists(self) -> bool:
+        """Whether ``IF NOT EXISTS`` is enabled."""
+
+    @property
+    def temporary(self) -> bool:
+        """Whether ``temporary`` is enabled."""
+
+    @property
+    def comment(self) -> str | None:
+        """Table comment, or ``None``."""
+
+    @property
+    def extra(self) -> str | None:
+        """Extra raw SQL, or ``None``."""

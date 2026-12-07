@@ -419,3 +419,62 @@ impl AsRef<Self> for Constraint {
         self
     }
 }
+
+/// Represents a `CREATE TABLE` statement.
+///
+/// ```ignore
+/// CREATE [TEMPORARY | PRIVATE TEMPORARY] TABLE [IF NOT EXISTS] <name> (...)
+/// ```
+#[derive(Debug, Clone)]
+pub struct CreateTable {
+    /// Table name.
+    pub name: expr::Ident,
+
+    /// Column definitions. At least one.
+    pub columns: Vec<Column>,
+
+    /// Table-level constraints, written after the columns.
+    pub constraints: Vec<Constraint>,
+
+    /// Emits `IF NOT EXISTS`.
+    pub if_not_exists: bool,
+
+    /// Session-private temporary table. The keyword comes from the dialect.
+    pub temporary: bool,
+
+    /// Table comment.
+    pub comment: Option<arcstr::ArcStr>,
+
+    /// Extra raw SQL appended after the other clauses.
+    pub extra: Option<arcstr::ArcStr>,
+}
+
+impl CreateTable {
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        if self.name != other.name
+            || self.if_not_exists != other.if_not_exists
+            || self.temporary != other.temporary
+            || self.comment != other.comment
+            || self.extra != other.extra
+            || self.columns.len() != other.columns.len()
+            || self.constraints.len() != other.constraints.len()
+        {
+            return Ok(false);
+        }
+
+        for (a, b) in self.columns.iter().zip(other.columns.iter()) {
+            if !a.python_eq(py, b)? {
+                return Ok(false);
+            }
+        }
+
+        for (a, b) in self.constraints.iter().zip(other.constraints.iter()) {
+            if !a.python_eq(py, b)? {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    }
+}

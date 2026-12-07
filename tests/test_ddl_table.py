@@ -185,3 +185,118 @@ class TestConstraints:
         assert (
             repr(chk) == 'CheckConstraint(Binary(Ident("age"), ">=", Value(18, IntegerSerializer())), name="chk_age")'
         )
+
+
+class TestCreateTable:
+    def test_new_and_validation(self):
+        id_col = ddl.Column("id", "INTEGER", primary_key=True)
+        email_col = ddl.Column("email", "VARCHAR(255)", nullable=False)
+        uq = ddl.UniqueConstraint("email", name="uq_users_email")
+
+        stmt = ddl.CreateTable("users", id_col, email_col, uq, comment="app users", extra="WITHOUT ROWID")
+        assert isinstance(stmt, ddl.DataDefinitionLanguage)
+        assert stmt.name == expr.Ident("users")
+        assert stmt.columns == (id_col, email_col)
+        assert stmt.constraints == (uq,)
+        assert isinstance(stmt.constraints[0], ddl.UniqueConstraint)
+        assert stmt.if_not_exists is False
+        assert stmt.temporary is False
+        assert stmt.comment == "app users"
+        assert stmt.extra == "WITHOUT ROWID"
+
+        with pytest.raises(ValueError, match="at least one Column"):
+            _ = ddl.CreateTable("users")
+
+        with pytest.raises(ValueError, match="at least one Column"):
+            _ = ddl.CreateTable("users", ddl.PrimaryKeyConstraint("id"))
+
+        with pytest.raises(TypeError, match="expected Column or Constraint"):
+            _ = ddl.CreateTable("users", id_col, "not_a_column")  # type: ignore[arg-type]
+
+    def test_eq_and_repr(self):
+        c1 = ddl.Column("id", "INTEGER", primary_key=True)
+        c2 = ddl.Column("name", "TEXT")
+        pk = ddl.PrimaryKeyConstraint("id")
+
+        a = ddl.CreateTable("users", c1, c2, pk, if_not_exists=True)
+        b = ddl.CreateTable(expr.Ident("users"), c1, c2, pk, if_not_exists=True)
+        c = ddl.CreateTable("users", c1, c2, if_not_exists=False)
+        assert a == b
+        assert a != c
+        assert a != "users"
+        assert repr(a) == (
+            'CreateTable(Ident("users"), Column("id", "INTEGER", primary_key=True, nullable=False), '
+            'Column("name", "TEXT"), PrimaryKeyConstraint("id"), if_not_exists=True)'
+        )
+
+    def test_to_sql_all_dialects(self, dialect: dialects.Dialect):
+        stmt = ddl.CreateTable(
+            "users",
+            ddl.Column("id", "INTEGER", primary_key=True),
+            ddl.Column("email", "VARCHAR(255)", nullable=False),
+            ddl.UniqueConstraint("email", name="uq_email"),
+        )
+        sql = stmt.to_sql(dialect)
+        if isinstance(dialect, dialects.MySQL):
+            assert sql == (
+                "CREATE TABLE `users` (`id` INTEGER PRIMARY KEY NOT NULL, `email` VARCHAR(255) NOT NULL, "
+                "CONSTRAINT `uq_email` UNIQUE (`email`))"
+            )
+        elif isinstance(dialect, dialects.MsSQL):
+            assert sql == (
+                "CREATE TABLE [users] ([id] INT PRIMARY KEY NOT NULL, [email] VARCHAR(255) NOT NULL, "
+                "CONSTRAINT [uq_email] UNIQUE ([email]))"
+            )
+        else:
+            assert sql == (
+                'CREATE TABLE "users" ("id" INTEGER PRIMARY KEY NOT NULL, "email" VARCHAR(255) NOT NULL, '
+                'CONSTRAINT "uq_email" UNIQUE ("email"))'
+            )
+
+    def test_if_not_exists(self):
+        stmt = ddl.CreateTable(
+            expr.Ident("dbo", "users"),
+            ddl.Column("id", "INTEGER", primary_key=True),
+            if_not_exists=True,
+        )
+        assert (
+            stmt.to_sql(dialects.PostgreSQL())
+            == 'CREATE TABLE IF NOT EXISTS "dbo"."users" ("id" INTEGER PRIMARY KEY NOT NULL)'
+        )
+        assert (
+            stmt.to_sql(dialects.SQLite())
+            == 'CREATE TABLE IF NOT EXISTS "dbo"."users" ("id" INTEGER PRIMARY KEY NOT NULL)'
+        )
+        assert (
+            stmt.to_sql(dialects.MySQL())
+            == "CREATE TABLE IF NOT EXISTS `dbo`.`users` (`id` INTEGER PRIMARY KEY NOT NULL)"
+        )
+        assert (
+            stmt.to_sql(dialects.MsSQL())
+            == "IF OBJECT_ID(N'dbo.users', 'U') IS NULL BEGIN CREATE TABLE [dbo].[users] ([id] INT PRIMARY KEY NOT NULL); END;"
+        )
+
+    def test_temporary_comment_and_extra(self):
+        stmt = ddl.CreateTable(
+            "tmp_users",
+            ddl.Column("id", "INTEGER", primary_key=True),
+            temporary=True,
+            comment="temp users",
+            extra="ENGINE=InnoDB",
+        )
+        assert (
+            stmt.to_sql(dialects.MySQL())
+            == "CREATE TEMPORARY TABLE `tmp_users` (`id` INTEGER PRIMARY KEY NOT NULL) COMMENT 'temp users' ENGINE=InnoDB"
+        )
+        # Table comment is silently ignored when unsupported
+        assert (
+            stmt.to_sql(dialects.PostgreSQL())
+            == 'CREATE TEMPORARY TABLE "tmp_users" ("id" INTEGER PRIMARY KEY NOT NULL) ENGINE=InnoDB'
+        )
+        assert (
+            stmt.to_sql(dialects.Oracle())
+            == 'CREATE PRIVATE TEMPORARY TABLE "tmp_users" ("id" INTEGER PRIMARY KEY NOT NULL) ENGINE=InnoDB'
+        )
+
+        with pytest.raises(WriteSQLError, match="temporary tables"):
+            _ = stmt.to_sql(dialects.MsSQL())

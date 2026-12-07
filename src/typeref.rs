@@ -7,6 +7,8 @@ pub(crate) static mut ASTERISK_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::nu
 pub(crate) static mut UNQUOTE_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 pub(crate) static mut EXPR_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 pub(crate) static mut DDL_INDEX_COLUMN_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
+pub(crate) static mut DDL_COLUMN_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
+pub(crate) static mut DDL_CONSTRAINT_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 
 // Python standard-library types (serializers)
 pub(crate) static mut STD_DECIMAL_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
@@ -94,6 +96,8 @@ fn _initialize_typeref(py: pyo3::Python) {
             crate::python::expr::PyUnquote => UNQUOTE_TYPE,
             crate::python::expr::PyExpr => EXPR_TYPE,
             crate::python::ddl::PyIndexColumn => DDL_INDEX_COLUMN_TYPE,
+            crate::python::ddl::PyColumn => DDL_COLUMN_TYPE,
+            crate::python::ddl::PyConstraint => DDL_CONSTRAINT_TYPE,
         );
 
         STD_DECIMAL_TYPE = look_up_type_object(c"decimal", c"Decimal");

@@ -35,6 +35,7 @@ const CONFIG: abc::Config = abc::Config {
         table: abc::DropIndexTable::NameOnly,
     },
     column_auto_increment: None,
+    table_temporary: Some("TEMPORARY"),
     table_features: abc::TableFeatures::GENERATED_COLUMN,
 };
 
