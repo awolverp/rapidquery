@@ -1,0 +1,483 @@
+//! Data Definition Language (DDL) AST definitions.
+
+use super::data_type;
+use super::expr;
+
+/// Compares two [`Option<expr::Expr>`] using Expr::python_eq method
+fn option_expr_eq(
+    py: pyo3::Python<'_>,
+    a: Option<&expr::Expr>,
+    b: Option<&expr::Expr>,
+) -> pyo3::PyResult<bool> {
+    match (a, b) {
+        (Some(a), Some(b)) => a.python_eq(py, b),
+        (None, None) => Ok(true),
+        _ => Ok(false),
+    }
+}
+
+/// Represents `CASCADE` and `RESTRICT` keywords in `DROP SCHEMA` statement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumString, strum::IntoStaticStr)]
+#[strum(ascii_case_insensitive)]
+pub enum DropBehavior {
+    /// Emits `CASCADE`.
+    #[strum(serialize = "CASCADE")]
+    Cascade,
+    /// Emits `RESTRICT`.
+    #[strum(serialize = "RESTRICT")]
+    Restrict,
+}
+
+/// Represents `ASC` and `DESC` keywords.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumString, strum::IntoStaticStr)]
+#[strum(ascii_case_insensitive)]
+pub enum Order {
+    /// Emits `ASC`.
+    #[strum(serialize = "ASC")]
+    Asc,
+    /// Emits `DESC`.
+    #[strum(serialize = "DESC")]
+    Desc,
+}
+
+/// Represent a `CREATE SCHEMA` statement.
+///
+/// ```ignore
+/// CREATE SCHEMA [IF NOT EXISTS] <name> [AUTHORIZATION <authorization>]
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CreateSchema {
+    /// Schema name e.g. `"datasets"`
+    pub name: arcstr::ArcStr,
+
+    /// Emits `IF NOT EXISTS`.
+    pub if_not_exists: bool,
+
+    /// Authorization name.
+    pub authorization: Option<arcstr::ArcStr>,
+}
+
+/// Represent a `DROP SCHEMA` statement.
+///
+/// ```ignore
+/// DROP SCHEMA [IF EXISTS] <name> [CASCADE | RESTRICT]
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DropSchema {
+    /// Schema name e.g. `"datasets"`
+    pub name: arcstr::ArcStr,
+
+    /// Emits `IF EXISTS`.
+    pub if_exists: bool,
+
+    /// `CASCADE` and `RESTRICT` keywords
+    pub behavior: Option<DropBehavior>,
+}
+
+/// One key of a `CREATE INDEX` column list.
+#[derive(Debug, Clone)]
+pub struct IndexColumn {
+    /// Index column expression.
+    pub column: expr::Expr,
+
+    /// Index column order.
+    pub order: Order,
+}
+
+impl IndexColumn {
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        if self.order != other.order {
+            return Ok(false);
+        }
+        self.column.python_eq(py, &other.column)
+    }
+}
+
+/// Represents a `CREATE INDEX` statement.
+///
+/// ```ignore
+/// CREATE [UNIQUE] INDEX [IF NOT EXISTS] <name>
+/// ON <table>
+/// [USING <index_type>]
+/// (<column> [ASC | DESC], ...)
+/// [USING <index_type>]
+/// [INCLUDE (<include>, ...)]
+/// [WHERE <predicate>]
+/// ```
+#[derive(Debug, Clone)]
+pub struct CreateIndex {
+    /// Index name, a single identifier such as `"idx_users_user_id"`.
+    pub name: arcstr::ArcStr,
+
+    /// `CREATE UNIQUE INDEX` when set.
+    pub unique: bool,
+
+    /// `IF NOT EXISTS`.
+    pub if_not_exists: bool,
+
+    /// Table name.
+    pub table_name: expr::Ident,
+
+    /// Index columns. At least one.
+    pub columns: Vec<IndexColumn>,
+
+    /// Partial index predicate (`WHERE`).
+    pub predicate: Option<expr::Expr>,
+
+    /// Included columns (`INCLUDE`). Each entry is one identifier.
+    pub include: Vec<arcstr::ArcStr>,
+
+    /// Index access method, written unchanged after `USING`.
+    ///
+    /// Placement depends on the dialect: before the column list, or after it.
+    pub index_type: Option<arcstr::ArcStr>,
+}
+
+impl CreateIndex {
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        if self.name != other.name
+            || self.unique != other.unique
+            || self.if_not_exists != other.if_not_exists
+            || self.table_name != other.table_name
+            || self.include != other.include
+            || self.index_type != other.index_type
+            || self.columns.len() != other.columns.len()
+        {
+            return Ok(false);
+        }
+
+        if !option_expr_eq(py, self.predicate.as_ref(), other.predicate.as_ref())? {
+            return Ok(false);
+        }
+
+        for (a, b) in self.columns.iter().zip(other.columns.iter()) {
+            if !a.python_eq(py, b)? {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    }
+}
+
+/// Represents a `DROP INDEX` statement.
+///
+/// ```ignore
+/// DROP INDEX [IF EXISTS] <name> [ON <table>] [CASCADE | RESTRICT]
+/// DROP INDEX [IF EXISTS] <table>.<name> [CASCADE | RESTRICT]
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DropIndex {
+    /// Index name. One identifier.
+    pub name: arcstr::ArcStr,
+
+    /// Table name. Required for `ON` and `table.name` dialects, rejected for name-only dialects.
+    pub table_name: Option<expr::Ident>,
+
+    /// `IF EXISTS`.
+    pub if_exists: bool,
+
+    /// `CASCADE` or `RESTRICT`.
+    pub behavior: Option<DropBehavior>,
+}
+
+/// Generated column storage mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumString, strum::IntoStaticStr)]
+#[strum(ascii_case_insensitive)]
+pub enum ColumnGeneratedType {
+    /// Emits `VIRTUAL`.
+    #[strum(serialize = "VIRTUAL")]
+    Virtual,
+    /// Emits `STORED`.
+    #[strum(serialize = "STORED")]
+    Stored,
+}
+
+/// Represents `GENERATED ALWAYS AS (<expression>) [VIRTUAL | PERSISTED | STORED]`.
+#[derive(Debug, Clone)]
+pub struct ColumnGenerated {
+    /// Generated expression.
+    pub expression: expr::Expr,
+    /// Optional storage kind.
+    pub generated_type: Option<ColumnGeneratedType>,
+}
+
+impl ColumnGenerated {
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        if self.generated_type != other.generated_type {
+            return Ok(false);
+        }
+        self.expression.python_eq(py, &other.expression)
+    }
+}
+
+/// Column definition.
+///
+/// ```ignore
+/// <name> <data_type> [GENERATED ALWAYS AS (<expression>) [VIRTUAL | STORED | PERSISTED]]
+/// [PRIMARY KEY | UNIQUE] [<auto_increment>] {NULL | NOT NULL} [DEFAULT <default>] [CHECK (<check>)]
+/// [COMMENT <comment>] [<extra>]
+/// ```
+#[derive(Debug, Clone)]
+pub struct Column {
+    /// Column name.
+    pub name: arcstr::ArcStr,
+
+    /// Column data type.
+    pub data_type: data_type::DataType,
+
+    /// Emit `PRIMARY KEY` keyword.
+    pub primary_key: bool,
+
+    /// Emit `UNIQUE` keyword.
+    pub unique: bool,
+
+    /// Whether the column is nullable.
+    pub nullable: bool,
+
+    /// Default value expression.
+    pub default: Option<expr::Expr>,
+
+    /// Column-level `CHECK` constraint expression.
+    pub check: Option<expr::Expr>,
+
+    /// Extra raw SQL appended at the end.
+    pub extra: Option<arcstr::ArcStr>,
+
+    /// Column comment (emitted on dialects supporting inline column comments).
+    pub comment: Option<arcstr::ArcStr>,
+
+    /// Whether the column is auto-increment / identity.
+    pub auto_increment: bool,
+
+    /// `GENERATED ALWAYS AS` specification.
+    pub generated: Option<ColumnGenerated>,
+}
+
+impl Column {
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        if self.name != other.name
+            || self.data_type != other.data_type
+            || self.primary_key != other.primary_key
+            || self.unique != other.unique
+            || self.nullable != other.nullable
+            || self.extra != other.extra
+            || self.comment != other.comment
+            || self.auto_increment != other.auto_increment
+        {
+            return Ok(false);
+        }
+
+        if !option_expr_eq(py, self.default.as_ref(), other.default.as_ref())? {
+            return Ok(false);
+        }
+        if !option_expr_eq(py, self.check.as_ref(), other.check.as_ref())? {
+            return Ok(false);
+        }
+
+        match (&self.generated, &other.generated) {
+            (Some(a), Some(b)) => a.python_eq(py, b),
+            (None, None) => Ok(true),
+            _ => Ok(false),
+        }
+    }
+}
+
+/// Action written after `ON DELETE` or `ON UPDATE`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumString, strum::IntoStaticStr)]
+#[strum(ascii_case_insensitive)]
+pub enum ReferentialAction {
+    /// Emits `RESTRICT`.
+    #[strum(serialize = "RESTRICT")]
+    Restrict,
+    /// Emits `CASCADE`.
+    #[strum(serialize = "CASCADE")]
+    Cascade,
+    /// Emits `SET NULL`.
+    #[strum(serialize = "SET NULL")]
+    SetNull,
+    /// Emits `NO ACTION`.
+    #[strum(serialize = "NO ACTION")]
+    NoAction,
+    /// Emits `SET DEFAULT`.
+    #[strum(serialize = "SET DEFAULT")]
+    SetDefault,
+}
+
+/// `UNIQUE` table constraint.
+///
+/// ```ignore
+/// [CONSTRAINT <name>] UNIQUE (<column>, ...)
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct UniqueConstraint {
+    /// Optional constraint name.
+    pub name: Option<arcstr::ArcStr>,
+    /// Constrained columns. At least one.
+    pub columns: Vec<arcstr::ArcStr>,
+}
+
+/// `PRIMARY KEY` table constraint.
+///
+/// ```ignore
+/// [CONSTRAINT <name>] PRIMARY KEY (<column>, ...)
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PrimaryKeyConstraint {
+    /// Optional constraint name.
+    pub name: Option<arcstr::ArcStr>,
+    /// Constrained columns. At least one.
+    pub columns: Vec<arcstr::ArcStr>,
+}
+
+/// `FOREIGN KEY` table constraint.
+///
+/// ```ignore
+/// [CONSTRAINT <name>] FOREIGN KEY (<column>, ...) REFERENCES <table> (<column>, ...)
+/// [ON DELETE <action>] [ON UPDATE <action>]
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ForeignKeyConstraint {
+    /// Optional constraint name.
+    pub name: Option<arcstr::ArcStr>,
+    /// Constrained columns. At least one.
+    pub columns: Vec<arcstr::ArcStr>,
+    /// Referenced table.
+    pub references: expr::Ident,
+    /// Referenced columns. At least one.
+    pub ref_columns: Vec<arcstr::ArcStr>,
+    /// `ON DELETE` action.
+    pub on_delete: Option<ReferentialAction>,
+    /// `ON UPDATE` action.
+    pub on_update: Option<ReferentialAction>,
+}
+
+/// `CHECK` table constraint.
+///
+/// ```ignore
+/// [CONSTRAINT <name>] CHECK (<expression>)
+/// ```
+#[derive(Debug, Clone)]
+pub struct CheckConstraint {
+    /// Optional constraint name.
+    pub name: Option<arcstr::ArcStr>,
+    /// Predicate inside `CHECK (...)`.
+    pub expression: expr::Expr,
+}
+
+impl CheckConstraint {
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        if self.name != other.name {
+            return Ok(false);
+        }
+        self.expression.python_eq(py, &other.expression)
+    }
+}
+
+/// Table-level constraint AST.
+#[derive(Debug, Clone)]
+pub enum Constraint {
+    /// `UNIQUE` constraint.
+    Unique(UniqueConstraint),
+    /// `PRIMARY KEY` constraint.
+    PrimaryKey(PrimaryKeyConstraint),
+    /// `FOREIGN KEY` constraint.
+    ForeignKey(ForeignKeyConstraint),
+    /// `CHECK` constraint.
+    Check(CheckConstraint),
+}
+
+impl Constraint {
+    /// Optional constraint name.
+    #[inline]
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Self::Unique(c) => c.name.as_deref(),
+            Self::PrimaryKey(c) => c.name.as_deref(),
+            Self::ForeignKey(c) => c.name.as_deref(),
+            Self::Check(c) => c.name.as_deref(),
+        }
+    }
+
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        match (self, other) {
+            (Self::Unique(a), Self::Unique(b)) => Ok(a == b),
+            (Self::PrimaryKey(a), Self::PrimaryKey(b)) => Ok(a == b),
+            (Self::ForeignKey(a), Self::ForeignKey(b)) => Ok(a == b),
+            (Self::Check(a), Self::Check(b)) => a.python_eq(py, b),
+            _ => Ok(false),
+        }
+    }
+}
+
+impl AsRef<Self> for Constraint {
+    #[inline(always)]
+    fn as_ref(&self) -> &Self {
+        self
+    }
+}
+
+/// Represents a `CREATE TABLE` statement.
+///
+/// ```ignore
+/// CREATE [TEMPORARY | PRIVATE TEMPORARY] TABLE [IF NOT EXISTS] <name> (...)
+/// ```
+#[derive(Debug, Clone)]
+pub struct CreateTable {
+    /// Table name.
+    pub name: expr::Ident,
+
+    /// Column definitions. At least one.
+    pub columns: Vec<Column>,
+
+    /// Table-level constraints, written after the columns.
+    pub constraints: Vec<Constraint>,
+
+    /// Emits `IF NOT EXISTS`.
+    pub if_not_exists: bool,
+
+    /// Session-private temporary table. The keyword comes from the dialect.
+    pub temporary: bool,
+
+    /// Table comment.
+    pub comment: Option<arcstr::ArcStr>,
+
+    /// Extra raw SQL appended after the other clauses.
+    pub extra: Option<arcstr::ArcStr>,
+}
+
+impl CreateTable {
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        if self.name != other.name
+            || self.if_not_exists != other.if_not_exists
+            || self.temporary != other.temporary
+            || self.comment != other.comment
+            || self.extra != other.extra
+            || self.columns.len() != other.columns.len()
+            || self.constraints.len() != other.constraints.len()
+        {
+            return Ok(false);
+        }
+
+        for (a, b) in self.columns.iter().zip(other.columns.iter()) {
+            if !a.python_eq(py, b)? {
+                return Ok(false);
+            }
+        }
+
+        for (a, b) in self.constraints.iter().zip(other.constraints.iter()) {
+            if !a.python_eq(py, b)? {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    }
+}

@@ -1,26 +1,25 @@
-//! Interned `PyTypeObject*` cache.
+//! Interned `PyTypeObject*` cache populated once during Python module initialization.
+//!
+//! Storing raw `PyTypeObject*` pointers lets extractors in
+//! [`crate::python::from_pyobject`] and serializers in [`crate::traits`] run fast
+//! pointer-equality checks (`check_exact` / `check`) without repeated Python
+//! imports or type lookups.
+//!
+//! # Safety
+//!
+//! Pointers are written once by [`initialize_typeref`] inside `#[pymodule_init]`
+//! under `std::sync::Once` with the GIL held, and only read afterwards for the
+//! lifetime of the extension module.
 
-// Serializer types
 pub(crate) static mut SERIALIZER_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-
-// Ident types
-pub(crate) static mut IDENT_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-pub(crate) static mut UNQUOTE_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-pub(crate) static mut ASTERISK_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-
-// Value type
 pub(crate) static mut VALUE_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-
-// Expr types
+pub(crate) static mut IDENT_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
+pub(crate) static mut ASTERISK_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
+pub(crate) static mut UNQUOTE_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 pub(crate) static mut EXPR_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-
-// DDL types
 pub(crate) static mut DDL_INDEX_COLUMN_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 pub(crate) static mut DDL_COLUMN_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-pub(crate) static mut DDL_UNIQUE_CONSTRAINT_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-pub(crate) static mut DDL_PRIMARY_KEY_CONSTRAINT_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-pub(crate) static mut DDL_FOREIGN_KEY_CONSTRAINT_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
-pub(crate) static mut DDL_CHECK_CONSTRAINT_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
+pub(crate) static mut DDL_CONSTRAINT_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 
 // Python standard-library types (serializers)
 pub(crate) static mut STD_DECIMAL_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
@@ -29,7 +28,9 @@ pub(crate) static mut STD_DATETIME_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr
 pub(crate) static mut STD_DATE_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 pub(crate) static mut STD_TIME_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 
-unsafe fn get_type_object_for<T: pyo3::PyTypeInfo>(py: pyo3::Python) -> *mut pyo3::ffi::PyTypeObject {
+unsafe fn get_type_object_for<T: pyo3::PyTypeInfo>(
+    py: pyo3::Python,
+) -> *mut pyo3::ffi::PyTypeObject {
     // Borrowed type object; lives as long as the `#[pyclass]` is registered
     // on `rapidquery._core`, which is the process lifetime of this extension.
     T::type_object_raw(py)
@@ -49,7 +50,8 @@ unsafe fn look_up_type_object(
 ) -> *mut pyo3::ffi::PyTypeObject {
     let module = pyo3::ffi::PyImport_ImportModule(module_name.as_ptr());
     let module_dict = pyo3::ffi::PyObject_GenericGetDict(module, std::ptr::null_mut());
-    let ptr = pyo3::ffi::PyMapping_GetItemString(module_dict, member_name.as_ptr()).cast::<pyo3::ffi::PyTypeObject>();
+    let ptr = pyo3::ffi::PyMapping_GetItemString(module_dict, member_name.as_ptr())
+        .cast::<pyo3::ffi::PyTypeObject>();
 
     pyo3::ffi::Py_DECREF(module_dict);
     pyo3::ffi::Py_DECREF(module);
@@ -67,8 +69,8 @@ macro_rules! multiple_get_type_object_for {
 unsafe fn look_up_datetime() {
     unsafe {
         pyo3::ffi::PyDateTime_IMPORT();
-        let datetime_capsule =
-            pyo3::ffi::PyCapsule_Import(c"datetime.datetime_CAPI".as_ptr(), 1).cast::<pyo3::ffi::PyDateTime_CAPI>();
+        let datetime_capsule = pyo3::ffi::PyCapsule_Import(c"datetime.datetime_CAPI".as_ptr(), 1)
+            .cast::<pyo3::ffi::PyDateTime_CAPI>();
 
         debug_assert!(!datetime_capsule.is_null());
 
@@ -98,18 +100,15 @@ fn _initialize_typeref(py: pyo3::Python) {
         // are only read.
         multiple_get_type_object_for!(
             py,
-            crate::serializers::PySerializer => SERIALIZER_TYPE,
-            crate::expr::base::PyExpr => EXPR_TYPE,
-            crate::expr::ident::PyIdent => IDENT_TYPE,
-            crate::expr::ident::PyUnquote => UNQUOTE_TYPE,
-            crate::expr::ident::PyAsterisk => ASTERISK_TYPE,
-            crate::expr::value::PyValue => VALUE_TYPE,
-            crate::ddl::PyIndexColumn => DDL_INDEX_COLUMN_TYPE,
-            crate::ddl::PyColumn => DDL_COLUMN_TYPE,
-            crate::ddl::PyUniqueConstraint => DDL_UNIQUE_CONSTRAINT_TYPE,
-            crate::ddl::PyPrimaryKeyConstraint => DDL_PRIMARY_KEY_CONSTRAINT_TYPE,
-            crate::ddl::PyForeignKeyConstraint => DDL_FOREIGN_KEY_CONSTRAINT_TYPE,
-            crate::ddl::PyCheckConstraint => DDL_CHECK_CONSTRAINT_TYPE,
+            crate::python::serializers::PySerializer => SERIALIZER_TYPE,
+            crate::python::expr::PyValue => VALUE_TYPE,
+            crate::python::expr::PyIdent => IDENT_TYPE,
+            crate::python::expr::PyAsterisk => ASTERISK_TYPE,
+            crate::python::expr::PyUnquote => UNQUOTE_TYPE,
+            crate::python::expr::PyExpr => EXPR_TYPE,
+            crate::python::ddl::PyIndexColumn => DDL_INDEX_COLUMN_TYPE,
+            crate::python::ddl::PyColumn => DDL_COLUMN_TYPE,
+            crate::python::ddl::PyConstraint => DDL_CONSTRAINT_TYPE,
         );
 
         STD_DECIMAL_TYPE = look_up_type_object(c"decimal", c"Decimal");
@@ -136,7 +135,10 @@ pub fn initialize_typeref(py: pyo3::Python) {
 /// `PyTypeObject*` (interned pointers from [`initialize_typeref`] are fine).
 /// The GIL must be held.
 #[inline(always)]
-pub unsafe fn check_exact(ptr: *mut pyo3::ffi::PyObject, r#type: *mut pyo3::ffi::PyTypeObject) -> bool {
+pub unsafe fn check_exact(
+    ptr: *mut pyo3::ffi::PyObject,
+    r#type: *mut pyo3::ffi::PyTypeObject,
+) -> bool {
     pyo3::ffi::Py_TYPE(ptr) == r#type
 }
 

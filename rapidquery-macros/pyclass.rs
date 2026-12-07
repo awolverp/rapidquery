@@ -57,27 +57,20 @@ impl Parse for PyClassInput {
             meta_args.push(input.parse()?);
         }
 
-        Ok(Self {
-            name,
-            module,
-            meta_args,
-        })
+        Ok(Self { name, module, meta_args })
     }
 }
 
 pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
-    let PyClassInput {
-        name,
-        module,
-        meta_args,
-    } = syn::parse2(attr)?;
+    let PyClassInput { name, module, meta_args } = syn::parse2(attr)?;
 
     let item: ItemStruct = syn::parse2(item)?;
 
     // Fresh tokens, no input span, so rustc cannot substitute the dotted literal.
-    let args: TokenStream = format!("module = \"{module}\", name = \"{name}\", immutable_type, frozen")
-        .parse()
-        .expect("pyclass args");
+    let args: TokenStream =
+        format!("module = \"{module}\", name = \"{name}\", immutable_type, frozen")
+            .parse()
+            .expect("pyclass args");
 
     let extra = if meta_args.is_empty() {
         quote! {}

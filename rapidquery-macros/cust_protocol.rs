@@ -1,127 +1,162 @@
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::parse::Parse;
-use syn::parse::ParseStream;
+use syn::ext::IdentExt;
+use syn::spanned::Spanned;
 
 struct CustomizationProtocolInput {
-    bound_object: syn::Ident,
+    /// `protocol` in `Some(protocol)`
+    protocol: syn::Ident,
+    /// `obj` in `obj.__ident__`
+    bound_object: syn::Expr,
+    /// `c"__ident__"` (derived from the field name)
     attribute_name: syn::LitCStr,
-    pyobject_type: syn::Path,
-    ok_expr: syn::Expr,
-    err_expr: syn::Expr,
+    /// Everything after the `let` joined with `&&`
+    condition: TokenStream,
+    then_block: syn::Block,
+    else_expr: syn::Expr,
 }
 
-impl Parse for CustomizationProtocolInput {
-    fn parse(input: ParseStream) -> syn::Result<Self> {
-        // on: $bound:ident,
-        let on_label: syn::Ident = input.parse()?;
-        if on_label != "on" {
-            return Err(input.error("expected `on`"));
+/// Flattens `a && b && c` into `[a, b, c]` (let-chains are left-associative).
+fn flatten_and(expr: syn::Expr, out: &mut Vec<syn::Expr>) {
+    match expr {
+        syn::Expr::Binary(b) if matches!(b.op, syn::BinOp::And(_)) => {
+            flatten_and(*b.left, out);
+            flatten_and(*b.right, out);
         }
-        input.parse::<syn::Token![:]>()?;
-        let bound_object: syn::Ident = input.parse()?;
-        input.parse::<syn::Token![,]>()?;
-
-        // attr: $attribute_name:cstr,
-        let attr_label: syn::Ident = input.parse()?;
-        if attr_label != "attr" {
-            return Err(input.error("expected `attr`"));
-        }
-        input.parse::<syn::Token![:]>()?;
-        let attribute_name: syn::LitCStr = input.parse()?;
-        input.parse::<syn::Token![,]>()?;
-
-        // ty: $pyobject_type:path,
-        let ty_label: syn::Ident = input.parse()?;
-        if ty_label != "ty" {
-            return Err(input.error("expected `ty`"));
-        }
-        input.parse::<syn::Token![:]>()?;
-        let pyobject_type: syn::Path = input.parse()?;
-        input.parse::<syn::Token![,]>()?;
-
-        // matches: $ok_expr:expr,
-        let matches_label: syn::Ident = input.parse()?;
-        if matches_label != "matches" {
-            return Err(input.error("expected `matches`"));
-        }
-        input.parse::<syn::Token![:]>()?;
-        let ok_expr: syn::Expr = input.parse()?;
-        input.parse::<syn::Token![,]>()?;
-
-        // mismatches: $err_expr:expr
-        let mismatches_label: syn::Ident = input.parse()?;
-        if mismatches_label != "mismatches" {
-            return Err(input.error("expected `mismatches`"));
-        }
-        input.parse::<syn::Token![:]>()?;
-        let err_expr: syn::Expr = input.parse()?;
-
-        // Optional trailing comma
-        if input.peek(syn::Token![,]) {
-            input.parse::<syn::Token![,]>()?;
-        }
-
-        Ok(Self {
-            bound_object,
-            attribute_name,
-            pyobject_type,
-            ok_expr,
-            err_expr,
-        })
+        other => out.push(other),
     }
+}
+
+fn parse_input(input: TokenStream) -> syn::Result<CustomizationProtocolInput> {
+    const SHAPE: &str =
+        "expected `if let Some(<ident>) = <expr>.<attribute> && <condition> { .. } else { .. }`";
+
+    let expr_if: syn::ExprIf = syn::parse2(input)?;
+    let cond_span = expr_if.cond.span();
+
+    let mut parts = Vec::new();
+    flatten_and(*expr_if.cond, &mut parts);
+    let mut parts = parts.into_iter();
+
+    // First element must be `let Some(protocol) = obj.__attr__`
+    let Some(syn::Expr::Let(expr_let)) = parts.next() else {
+        return Err(syn::Error::new(cond_span, SHAPE));
+    };
+
+    let protocol = match &*expr_let.pat {
+        syn::Pat::TupleStruct(ts) if ts.path.is_ident("Some") && ts.elems.len() == 1 => match &ts
+            .elems[0]
+        {
+            syn::Pat::Ident(pi) if pi.subpat.is_none() && pi.by_ref.is_none() => pi.ident.clone(),
+            other => {
+                return Err(syn::Error::new(
+                    other.span(),
+                    "expected a plain identifier inside `Some(..)`",
+                ));
+            }
+        },
+        other => {
+            return Err(syn::Error::new(other.span(), "expected `Some(<ident>)` pattern"));
+        }
+    };
+
+    let scrutinee_span = expr_let.expr.span();
+    let syn::Expr::Field(field) = *expr_let.expr else {
+        return Err(syn::Error::new(
+            scrutinee_span,
+            "expected `<object>.<attribute>` (e.g. `obj.__ident__`)",
+        ));
+    };
+    let syn::Member::Named(member) = field.member else {
+        return Err(syn::Error::new(
+            scrutinee_span,
+            "expected a named attribute, not a tuple index",
+        ));
+    };
+    let bound_object = *field.base;
+
+    let c_name =
+        std::ffi::CString::new(member.unraw().to_string()).expect("identifiers never contain NUL");
+    let attribute_name = syn::LitCStr::new(&c_name, member.span());
+
+    // Remaining `&&` operands form the type-check condition
+    let conds: Vec<syn::Expr> = parts.collect();
+    let Some((first, rest)) = conds.split_first() else {
+        return Err(syn::Error::new(
+            cond_span,
+            "expected a condition after the `let`, e.g. `&& PyObject_TypeCheck(..) == 1`",
+        ));
+    };
+    let condition = quote! { #first #(&& #rest)* };
+
+    let Some((_, else_expr)) = expr_if.else_branch else {
+        return Err(syn::Error::new(
+            expr_if.if_token.span(),
+            "an `else` branch is required (it runs when the attribute exists but the condition fails)",
+        ));
+    };
+
+    Ok(CustomizationProtocolInput {
+        protocol,
+        bound_object,
+        attribute_name,
+        condition,
+        then_block: expr_if.then_branch,
+        else_expr: *else_expr,
+    })
 }
 
 pub fn expand(input: TokenStream) -> syn::Result<TokenStream> {
     let CustomizationProtocolInput {
+        protocol,
         bound_object,
         attribute_name,
-        pyobject_type,
-        ok_expr,
-        err_expr,
-    } = syn::parse2(input)?;
+        condition,
+        then_block,
+        else_expr,
+    } = parse_input(input)?;
 
     Ok(quote! {
         unsafe {
             const PROTOCOL: &'static std::ffi::CStr = #attribute_name;
+            let __rq_bound = &#bound_object;
 
             #[cfg(Py_3_13)]
-            let result = {
+            let __rq_result = {
                 let mut attribute: *mut pyo3::ffi::PyObject = std::ptr::null_mut();
 
                 match pyo3::ffi::PyObject_GetOptionalAttrString(
-                    #bound_object.as_ptr(),
+                    __rq_bound.as_ptr(),
                     PROTOCOL.as_ptr(),
                     &mut attribute
                 ) {
-                    1 => Some(pyo3::Bound::from_owned_ptr(#bound_object.py(), attribute)),
+                    1 => Some(pyo3::Bound::from_owned_ptr(__rq_bound.py(), attribute)),
                     0 => None,
                     _ => {
-                        return Err(pyo3::PyErr::fetch(#bound_object.py()).into())
+                        return Err(pyo3::PyErr::fetch(__rq_bound.py()).into())
                     }
                 }
             };
 
             #[cfg(not(Py_3_13))]
-            let result = {
+            let __rq_result = {
                 let attribute: *mut pyo3::ffi::PyObject =
-                    pyo3::ffi::PyObject_GetAttrString(#bound_object.as_ptr(), PROTOCOL.as_ptr());
+                    pyo3::ffi::PyObject_GetAttrString(__rq_bound.as_ptr(), PROTOCOL.as_ptr());
 
                 if attribute.is_null() {
                     if pyo3::ffi::PyErr_ExceptionMatches(pyo3::ffi::PyExc_AttributeError) != 1 {
-                        return Err(pyo3::PyErr::fetch(#bound_object.py()).into());
+                        return Err(pyo3::PyErr::fetch(__rq_bound.py()).into());
                     } else {
                         pyo3::ffi::PyErr_Clear();
                         None
                     }
                 } else {
-                    Some(pyo3::Bound::from_owned_ptr(#bound_object.py(), attribute))
+                    Some(pyo3::Bound::from_owned_ptr(__rq_bound.py(), attribute))
                 }
             };
 
-            if let Some(protocol) = result {
-                if pyo3::ffi::PyObject_TypeCheck(protocol.as_ptr(), #pyobject_type) == 1 #ok_expr
-                else #err_expr
+            if let Some(#protocol) = __rq_result {
+                if #condition #then_block else #else_expr
             }
         }
     })

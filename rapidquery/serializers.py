@@ -10,7 +10,7 @@ Examples:
 
     >>> from rapidquery.dialect import PostgreSql
     >>> from rapidquery.expr import Value
-    >>> from rapidquery.serializers import StringSerializer
+    >>> from rapidquery.serializer import StringSerializer
     >>> Value("hi", StringSerializer()).to_sql(PostgreSql)
     "E'hi'"
 """
@@ -24,10 +24,8 @@ from ._core.serializers import (
     DateSerializer,
     DatetimeSerializer,
     FloatSerializer,
-    InetSerializer,
     IntegerSerializer,
-    JSONSerializer,
-    MacAddressSerializer,
+    JsonSerializer,
     Serializer,
     StringSerializer,
     TimeSerializer,
@@ -44,10 +42,8 @@ __all__ = [
     "DateSerializer",
     "DatetimeSerializer",
     "FloatSerializer",
-    "InetSerializer",
     "IntegerSerializer",
-    "JSONSerializer",
-    "MacAddressSerializer",
+    "JsonSerializer",
     "Serializer",
     "StringSerializer",
     "TimeSerializer",

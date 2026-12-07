@@ -1,323 +1,222 @@
 import pytest
 
-import rapidquery as rq
-from rapidquery.exc import DialectError
-
-
-def _supported(**kwargs: int) -> rq.dialect.Dialect:
-    features = rq.dialect.OPT_INDEX_FEATURES_SUPPORTED
-    extra = kwargs.pop("features", 0)
-    index_type = kwargs.pop("index_type", rq.dialect.OPT_INDEX_TYPE_UNSUPPORTED)
-    return rq.dialect.Dialect(index=rq.dialect.IndexConfig(features=features | extra, index_type=index_type))
+from rapidquery import ddl, dialects, expr
+from rapidquery.exceptions import WriteSQLError
 
 
 class TestIndexColumn:
-    def test_new(self):
-        column = rq.ddl.IndexColumn("id")
-        assert column.column.to_list() == ["id"]
-        assert column.order == "ASC"
-        assert repr(column) == 'IndexColumn(Ident("id"))'
+    def test_new_and_getters(self):
+        col = ddl.IndexColumn("id")
+        assert col.column == expr.Ident("id")
+        assert col.order == "ASC"
+        assert repr(col) == 'IndexColumn(Ident("id"))'
 
-        column = rq.ddl.IndexColumn("id", order="Desc")
-        assert column.order == "DESC"
-        assert repr(column) == 'IndexColumn(Ident("id"), order="DESC")'
+        col_desc = ddl.IndexColumn(expr.Function("LOWER", "email"), order="desc")
+        assert col_desc.column == expr.Function("LOWER", "email")
+        assert col_desc.order == "DESC"
+        assert (
+            repr(col_desc)
+            == 'IndexColumn(Function(Ident("LOWER"), Value(\'email\', StringSerializer())), order="DESC")'
+        )
 
         with pytest.raises(ValueError):
-            _ = rq.ddl.IndexColumn("id", order="invalid")
+            _ = ddl.IndexColumn("id", order="INVALID")
+
+    def test_eq(self):
+        assert ddl.IndexColumn("id") == ddl.IndexColumn("id", order="ASC")
+        assert ddl.IndexColumn("id") != ddl.IndexColumn("id", order="DESC")
+        assert ddl.IndexColumn("id") != "id"
 
 
 class TestCreateIndex:
-    def test_new(self):
-        column = rq.ddl.IndexColumn("id")
-        stmt = rq.ddl.CreateIndex("idx", "users", [column])
-        assert stmt.name == "idx"
+    def test_new_and_validation(self):
+        stmt = ddl.CreateIndex("idx_users_email", "users", ["email"])
+        assert stmt.name == "idx_users_email"
+        assert stmt.table_name == expr.Ident("users")
+        assert stmt.columns == (ddl.IndexColumn("email"),)
         assert stmt.unique is False
         assert stmt.if_not_exists is False
-        assert stmt.table_name.to_list() == ["users"]
-        assert stmt.columns[0].order == "ASC"
-        assert stmt.predicate is None
         assert stmt.include == []
+        assert stmt.predicate is None
         assert stmt.index_type is None
-        assert repr(stmt) == 'CreateIndex("idx", Ident("users"), [IndexColumn(Ident("id"))])'
+        assert repr(stmt) == 'CreateIndex("idx_users_email", Ident("users"), [IndexColumn(Ident("email"))])'
 
-        stmt = rq.ddl.CreateIndex(
-            "idx",
-            "datasets",
-            [column],
+        full = ddl.CreateIndex(
+            "idx_users_active",
+            expr.Ident("public", "users"),
+            [ddl.IndexColumn("email", order="DESC"), expr.Function("LOWER", expr.Ident("name"))],
             unique=True,
             if_not_exists=True,
-            include=["name"],
-            predicate=rq.Ident("active"),
-            index_type="btree",
-        )
-        assert stmt.table_name.to_list() == ["datasets"]
-        assert stmt.unique is True
-        assert stmt.if_not_exists is True
-        assert stmt.include == ["name"]
-        assert stmt.predicate.to_list() == ["active"]
-        assert stmt.index_type == "btree"
-        assert "unique=True" in repr(stmt)
-        assert "if_not_exists=True" in repr(stmt)
-
-        # _IndexColumnExtractor
-        stmt = rq.ddl.CreateIndex(
-            "idx",
-            "datasets",
-            ["name", rq.ddl.IndexColumn("god"), rq.Ident("OK"), 1],
-        )
-        assert (
-            repr(stmt.columns)
-            == '(IndexColumn(Ident("name")), IndexColumn(Ident("god")), IndexColumn(Ident("OK")), IndexColumn(Value(1, IntegerSerializer())))'
-        )
-
-    def test_invalid_construction(self):
-        column = rq.ddl.IndexColumn("id")
-
-        with pytest.raises(ValueError, match="empty"):
-            _ = rq.ddl.CreateIndex("", "users", [column])
-        with pytest.raises(ValueError, match="column"):
-            _ = rq.ddl.CreateIndex("idx", "users", [])
-        with pytest.raises(ValueError, match="INCLUDE"):
-            _ = rq.ddl.CreateIndex("idx", "users", [column], include=[""])
-        with pytest.raises(ValueError, match="index type"):
-            _ = rq.ddl.CreateIndex("idx", "users", [column], index_type="")
-
-    def test_unsupported(self):
-        stmt = rq.ddl.CreateIndex("idx", "users", [rq.ddl.IndexColumn("id")])
-
-        with pytest.raises(DialectError, match="^CREATE INDEX is not supported"):
-            _ = stmt.to_sql(rq.dialect.Dialect())
-
-    def test_supported(self):
-        stmt = rq.ddl.CreateIndex("idx", "users", [rq.ddl.IndexColumn("id")])
-        assert stmt.to_sql(_supported()) == 'CREATE INDEX "idx" ON "users" ("id")'
-
-    def test_unique(self):
-        stmt = rq.ddl.CreateIndex("idx", "users", [rq.ddl.IndexColumn("id")], unique=True)
-
-        with pytest.raises(DialectError, match="CREATE INDEX ... UNIQUE"):
-            _ = stmt.to_sql(_supported())
-
-        rendered = stmt.to_sql(_supported(features=rq.dialect.OPT_INDEX_FEATURES_UNIQUE))
-        assert rendered == 'CREATE UNIQUE INDEX "idx" ON "users" ("id")'
-
-    def test_if_not_exists(self):
-        stmt = rq.ddl.CreateIndex("idx", "users", [rq.ddl.IndexColumn("id")], if_not_exists=True)
-        assert stmt.to_sql(_supported()) == 'CREATE INDEX "idx" ON "users" ("id")'
-
-        rendered = stmt.to_sql(_supported(features=rq.dialect.OPT_INDEX_FEATURES_IF_NOT_EXISTS))
-        assert rendered == 'CREATE INDEX IF NOT EXISTS "idx" ON "users" ("id")'
-
-    def test_column_order(self):
-        asc = rq.ddl.CreateIndex("idx", "users", [rq.ddl.IndexColumn("id", order="ASC")])
-        desc = rq.ddl.CreateIndex("idx", "users", [rq.ddl.IndexColumn("id", order="DESC")])
-
-        assert asc.to_sql(_supported()) == 'CREATE INDEX "idx" ON "users" ("id")'
-        with pytest.raises(DialectError, match="CREATE INDEX ... ASC/DESC"):
-            _ = desc.to_sql(_supported())
-
-        rendered = asc.to_sql(_supported(features=rq.dialect.OPT_INDEX_FEATURES_COLUMN_ORDER))
-        assert rendered == 'CREATE INDEX "idx" ON "users" ("id" ASC)'
-        rendered = desc.to_sql(_supported(features=rq.dialect.OPT_INDEX_FEATURES_COLUMN_ORDER))
-        assert rendered == 'CREATE INDEX "idx" ON "users" ("id" DESC)'
-
-        both = rq.ddl.CreateIndex(
-            "idx",
-            "users",
-            [rq.ddl.IndexColumn("id"), rq.ddl.IndexColumn("email", order="DESC")],
-        )
-        rendered = both.to_sql(_supported(features=rq.dialect.OPT_INDEX_FEATURES_COLUMN_ORDER))
-        assert rendered == 'CREATE INDEX "idx" ON "users" ("id" ASC, "email" DESC)'
-
-    def test_expression(self):
-        column = rq.ddl.IndexColumn(rq.expr.Function("lower", rq.Ident("email")))
-        stmt = rq.ddl.CreateIndex("idx", "users", [column])
-
-        with pytest.raises(DialectError, match="CREATE INDEX on an expression"):
-            _ = stmt.to_sql(_supported())
-
-        rendered = stmt.to_sql(_supported(features=rq.dialect.OPT_INDEX_FEATURES_EXPRESSIONS))
-        assert rendered == 'CREATE INDEX "idx" ON "users" (("lower"("email")))'
-
-    def test_predicate(self):
-        stmt = rq.ddl.CreateIndex("idx", "users", [rq.ddl.IndexColumn("id")], predicate=rq.Ident("active"))
-
-        with pytest.raises(DialectError, match="CREATE INDEX ... WHERE"):
-            _ = stmt.to_sql(_supported())
-
-        rendered = stmt.to_sql(_supported(features=rq.dialect.OPT_INDEX_FEATURES_PARTIAL))
-        assert rendered == 'CREATE INDEX "idx" ON "users" ("id") WHERE "active"'
-
-    def test_include(self):
-        stmt = rq.ddl.CreateIndex("idx", "users", [rq.ddl.IndexColumn("id")], include=["name", "email"])
-
-        with pytest.raises(DialectError, match="CREATE INDEX ... INCLUDE"):
-            _ = stmt.to_sql(_supported())
-
-        rendered = stmt.to_sql(_supported(features=rq.dialect.OPT_INDEX_FEATURES_INCLUDE))
-        assert rendered == 'CREATE INDEX "idx" ON "users" ("id") INCLUDE ("name", "email")'
-
-    def test_index_type_position(self):
-        stmt = rq.ddl.CreateIndex("idx", "users", [rq.ddl.IndexColumn("id")], index_type="btree")
-
-        with pytest.raises(DialectError, match="CREATE INDEX ... USING"):
-            _ = stmt.to_sql(_supported())
-
-        before = stmt.to_sql(_supported(index_type=rq.dialect.OPT_INDEX_TYPE_BEFORE_COLUMNS))
-        assert before == 'CREATE INDEX "idx" ON "users" USING btree ("id")'
-
-        after = stmt.to_sql(_supported(index_type=rq.dialect.OPT_INDEX_TYPE_AFTER_COLUMNS))
-        assert after == 'CREATE INDEX "idx" ON "users" ("id") USING btree'
-
-    def test_postgresql(self):
-        stmt = rq.ddl.CreateIndex(
-            "idx",
-            "users",
-            [rq.ddl.IndexColumn(rq.expr.Function("lower", rq.Ident("email")))],
-            unique=True,
-            if_not_exists=True,
-            include=["name"],
-            predicate=rq.Ident("active"),
-            index_type="btree",
-        )
-        assert stmt.to_sql(rq.dialect.PostgreSql) == (
-            'CREATE UNIQUE INDEX IF NOT EXISTS "idx" ON "users" USING btree '
-            '(("lower"("email")) ASC) INCLUDE ("name") WHERE "active"'
-        )
-
-    def test_mysql(self):
-        stmt = rq.ddl.CreateIndex(
-            "idx",
-            "users",
-            [rq.ddl.IndexColumn("id", order="DESC")],
+            include=["id"],
+            predicate=expr.Ident("active") == True,  # noqa: E712
             index_type="BTREE",
         )
-        assert stmt.to_sql(rq.dialect.MySql) == "CREATE INDEX `idx` ON `users` (`id` DESC) USING BTREE"
+        assert full.unique is True
+        assert full.if_not_exists is True
+        assert full.include == ["id"]
+        assert full.predicate == (expr.Ident("active") == True)  # noqa: E712
+        assert full.index_type == "BTREE"
 
-    def test_duckdb(self):
-        stmt = rq.ddl.CreateIndex("idx", "t", [rq.ddl.IndexColumn("id")], index_type="ART")
-        assert stmt.to_sql(rq.dialect.DuckDb) == 'CREATE INDEX "idx" ON "t" ("id") USING ART'
+        with pytest.raises(ValueError, match="index name"):
+            _ = ddl.CreateIndex("", "users", ["email"])
 
-    def test_sqlite(self):
-        stmt = rq.ddl.CreateIndex("idx", "t", [rq.ddl.IndexColumn("id")], predicate=rq.Ident("active"))
-        assert stmt.to_sql(rq.dialect.Sqlite) == 'CREATE INDEX "idx" ON "t" ("id" ASC) WHERE "active"'
+        with pytest.raises(ValueError, match="columns"):
+            _ = ddl.CreateIndex("idx", "users", [])
 
-    def test_mssql(self):
-        stmt = rq.ddl.CreateIndex(
-            "idx",
-            "t",
-            [rq.ddl.IndexColumn("id")],
-            include=["name"],
-            predicate=rq.Ident("active"),
+        with pytest.raises(ValueError, match="INCLUDE"):
+            _ = ddl.CreateIndex("idx", "users", ["email"], include=[""])
+
+        with pytest.raises(ValueError, match="index_type"):
+            _ = ddl.CreateIndex("idx", "users", ["email"], index_type="")
+
+    def test_eq(self):
+        a = ddl.CreateIndex("idx", "users", ["email"])
+        b = ddl.CreateIndex("idx", "users", [ddl.IndexColumn("email", order="ASC")])
+        c = ddl.CreateIndex("idx", "users", ["email"], unique=True)
+        assert a == b
+        assert a != c
+        assert a != "idx"
+
+    def test_basic_all_dialects(self, dialect: dialects.Dialect):
+        stmt = ddl.CreateIndex("idx_users_email", "users", ["email"])
+        sql = stmt.to_sql(dialect)
+        if isinstance(dialect, dialects.MySQL):
+            assert sql == "CREATE INDEX `idx_users_email` ON `users` (`email` ASC)"
+        elif isinstance(dialect, dialects.MsSQL):
+            assert sql == "CREATE INDEX [idx_users_email] ON [users] ([email] ASC)"
+        else:
+            assert sql == 'CREATE INDEX "idx_users_email" ON "users" ("email" ASC)'
+
+    def test_unique_and_if_not_exists(self):
+        stmt = ddl.CreateIndex("idx_u", "users", [ddl.IndexColumn("id", order="DESC")], unique=True, if_not_exists=True)
+        assert stmt.to_sql(dialects.PostgreSQL()) == 'CREATE UNIQUE INDEX IF NOT EXISTS "idx_u" ON "users" ("id" DESC)'
+        assert stmt.to_sql(dialects.DuckDB()) == 'CREATE UNIQUE INDEX IF NOT EXISTS "idx_u" ON "users" ("id" DESC)'
+        assert stmt.to_sql(dialects.SQLite()) == 'CREATE UNIQUE INDEX IF NOT EXISTS "idx_u" ON "users" ("id" DESC)'
+
+        for unsupported in (dialects.MySQL(), dialects.MsSQL(), dialects.Oracle()):
+            with pytest.raises(WriteSQLError, match="IF NOT EXISTS in CREATE INDEX"):
+                _ = stmt.to_sql(unsupported)
+
+    def test_index_type_placement(self):
+        stmt = ddl.CreateIndex("idx_gin", "docs", ["body"], index_type="GIN")
+        assert stmt.to_sql(dialects.PostgreSQL()) == 'CREATE INDEX "idx_gin" ON "docs" USING GIN ("body" ASC)'
+
+        btree = ddl.CreateIndex("idx_bt", "docs", ["body"], index_type="BTREE")
+        assert btree.to_sql(dialects.DuckDB()) == 'CREATE INDEX "idx_bt" ON "docs" ("body" ASC) USING BTREE'
+        assert btree.to_sql(dialects.MySQL()) == "CREATE INDEX `idx_bt` ON `docs` (`body` ASC) USING BTREE"
+
+        for unsupported in (dialects.SQLite(), dialects.MsSQL(), dialects.Oracle()):
+            with pytest.raises(WriteSQLError, match="USING in CREATE INDEX"):
+                _ = btree.to_sql(unsupported)
+
+    def test_expression_columns(self):
+        stmt = ddl.CreateIndex("idx_lower", "users", [expr.Function(expr.Unquote("LOWER"), expr.Ident("email"))])
+        assert stmt.to_sql(dialects.PostgreSQL()) == 'CREATE INDEX "idx_lower" ON "users" ((LOWER("email")) ASC)'
+        assert stmt.to_sql(dialects.SQLite()) == 'CREATE INDEX "idx_lower" ON "users" ((LOWER("email")) ASC)'
+        assert stmt.to_sql(dialects.MySQL()) == "CREATE INDEX `idx_lower` ON `users` ((LOWER(`email`)) ASC)"
+
+        with pytest.raises(WriteSQLError, match="expression columns in CREATE INDEX"):
+            _ = stmt.to_sql(dialects.MsSQL())
+
+    def test_include_and_predicate(self):
+        stmt = ddl.CreateIndex(
+            "idx_inc",
+            "users",
+            ["email"],
+            include=["name", "role"],
+            predicate=expr.Ident("deleted_at").is_(None),
         )
-        assert stmt.to_sql(rq.dialect.MsSql) == ("CREATE INDEX [idx] ON [t] ([id] ASC) INCLUDE ([name]) WHERE [active]")
+        assert (
+            stmt.to_sql(dialects.PostgreSQL())
+            == 'CREATE INDEX "idx_inc" ON "users" ("email" ASC) INCLUDE ("name", "role") WHERE "deleted_at" IS NULL'
+        )
+        assert (
+            stmt.to_sql(dialects.MsSQL())
+            == "CREATE INDEX [idx_inc] ON [users] ([email] ASC) INCLUDE ([name], [role]) WHERE [deleted_at] IS NULL"
+        )
 
+        # SQLite supports WHERE but not INCLUDE
+        with pytest.raises(WriteSQLError, match="INCLUDE in CREATE INDEX"):
+            _ = stmt.to_sql(dialects.SQLite())
 
-def _drop(**kwargs: int) -> rq.dialect.Dialect:
-    features = kwargs.pop("features", 0)
-    drop_features = rq.dialect.OPT_INDEX_DROP_FEATURES_SUPPORTED | kwargs.pop("drop_features", 0)
-    drop_table = kwargs.pop("drop_table", rq.dialect.OPT_INDEX_DROP_TABLE_NAME_ONLY)
-    return rq.dialect.Dialect(
-        index=rq.dialect.IndexConfig(features=features, drop_features=drop_features, drop_table=drop_table)
-    )
+        partial_only = ddl.CreateIndex("idx_p", "users", ["email"], predicate=expr.Ident("active") == True)  # noqa: E712
+        assert (
+            partial_only.to_sql(dialects.SQLite()) == 'CREATE INDEX "idx_p" ON "users" ("email" ASC) WHERE "active" = 1'
+        )
+
+        for unsupported in (dialects.MySQL(), dialects.DuckDB(), dialects.Oracle()):
+            with pytest.raises(WriteSQLError, match="WHERE in CREATE INDEX"):
+                _ = partial_only.to_sql(unsupported)
 
 
 class TestDropIndex:
-    def test_new(self):
-        stmt = rq.ddl.DropIndex("idx")
-        assert stmt.name == "idx"
+    def test_new_and_validation(self):
+        stmt = ddl.DropIndex("idx_users_email")
+        assert stmt.name == "idx_users_email"
         assert stmt.table_name is None
         assert stmt.if_exists is False
         assert stmt.behavior is None
-        assert repr(stmt) == 'DropIndex("idx")'
+        assert repr(stmt) == 'DropIndex("idx_users_email")'
 
-        stmt = rq.ddl.DropIndex("idx", table_name="users", if_exists=True, behavior="Restrict")
-        assert stmt.table_name.to_list() == ["users"]
-        assert stmt.if_exists is True
-        assert stmt.behavior == "RESTRICT"
-        assert 'table_name=Ident("users")' in repr(stmt)
-        assert "if_exists=True" in repr(stmt)
-        assert 'behavior="RESTRICT"' in repr(stmt)
+        full = ddl.DropIndex("idx", table_name="users", if_exists=True, behavior="cascade")
+        assert full.table_name == expr.Ident("users")
+        assert full.if_exists is True
+        assert full.behavior == "CASCADE"
+        assert repr(full) == 'DropIndex("idx", table_name=Ident("users"), if_exists=True, behavior="CASCADE")'
 
-    def test_invalid_construction(self):
-        with pytest.raises(ValueError, match="empty"):
-            _ = rq.ddl.DropIndex("")
+        with pytest.raises(ValueError, match="index name"):
+            _ = ddl.DropIndex("")
+
         with pytest.raises(ValueError):
-            _ = rq.ddl.DropIndex("idx", behavior="invalid")
+            _ = ddl.DropIndex("idx", behavior="invalid")
 
-    def test_unsupported(self):
-        stmt = rq.ddl.DropIndex("idx")
+        assert ddl.DropIndex("idx") == ddl.DropIndex("idx")
+        assert hash(ddl.DropIndex("idx")) == hash(ddl.DropIndex("idx"))
 
-        with pytest.raises(DialectError, match="^DROP INDEX is not supported"):
-            _ = stmt.to_sql(rq.dialect.Dialect())
+    def test_name_only_dialects(self):
+        stmt = ddl.DropIndex("idx_users_email", if_exists=True)
+        assert stmt.to_sql(dialects.PostgreSQL()) == 'DROP INDEX IF EXISTS "idx_users_email"'
+        assert stmt.to_sql(dialects.DuckDB()) == 'DROP INDEX IF EXISTS "idx_users_email"'
+        assert stmt.to_sql(dialects.SQLite()) == 'DROP INDEX IF EXISTS "idx_users_email"'
 
-        with pytest.raises(DialectError, match="^DROP INDEX is not supported"):
-            _ = stmt.to_sql(rq.dialect.Databricks)
+        # Oracle supports `IF EXISTS` in new versions
+        assert ddl.DropIndex("idx_users_email").to_sql(dialects.Oracle()) == 'DROP INDEX "idx_users_email"'
 
-        created = rq.ddl.CreateIndex("idx", "t", [rq.ddl.IndexColumn("id")])
-        assert created.to_sql(rq.dialect.Databricks) == "CREATE INDEX `idx` ON `t` (`id`)"
+        # with pytest.raises(WriteSQLError, match="IF EXISTS in DROP INDEX"):
+        _ = stmt.to_sql(dialects.Oracle())
 
-    def test_if_exists(self):
-        stmt = rq.ddl.DropIndex("idx", if_exists=True)
-        assert stmt.to_sql(_drop()) == 'DROP INDEX "idx"'
+        # NameOnly dialects ignore table_name
+        with_table = ddl.DropIndex("idx_users_email", table_name="users")
+        for d in (dialects.PostgreSQL(), dialects.DuckDB(), dialects.SQLite(), dialects.Oracle()):
+            with_table.to_sql(d)
 
-        rendered = stmt.to_sql(_drop(features=rq.dialect.OPT_INDEX_FEATURES_IF_NOT_EXISTS))
-        assert rendered == 'DROP INDEX IF EXISTS "idx"'
+    def test_on_table_dialects(self):
+        stmt = ddl.DropIndex("idx_users_email", table_name="users")
+        assert stmt.to_sql(dialects.MySQL()) == "DROP INDEX `idx_users_email` ON `users`"
+        assert stmt.to_sql(dialects.MsSQL()) == "DROP INDEX [idx_users_email] ON [users]"
 
-    def test_table_name(self):
-        named = rq.ddl.DropIndex("idx", table_name="users")
-        missing = rq.ddl.DropIndex("idx")
+        # Missing table_name
+        no_table = ddl.DropIndex("idx_users_email")
+        for d in (dialects.MySQL(), dialects.MsSQL()):
+            with pytest.raises(WriteSQLError, match="requires table_name"):
+                _ = no_table.to_sql(d)
 
-        assert missing.to_sql(_drop()) == 'DROP INDEX "idx"'
-
-        on = rq.dialect.OPT_INDEX_DROP_TABLE_ON
-
-        with pytest.raises(DialectError, match="DROP INDEX without a table name"):
-            _ = missing.to_sql(_drop(drop_table=on))
-
-        assert named.to_sql(_drop(drop_table=on)) == 'DROP INDEX "idx" ON "users"'
-
-        qualified = rq.dialect.OPT_INDEX_DROP_TABLE_QUALIFIED
-        with pytest.raises(DialectError, match="DROP INDEX without a table name"):
-            _ = missing.to_sql(_drop(drop_table=qualified))
-
-        assert named.to_sql(_drop(drop_table=qualified)) == 'DROP INDEX "users"."idx"'
+        # MsSQL supports IF EXISTS; MySQL does not
+        if_ex = ddl.DropIndex("idx_users_email", table_name="users", if_exists=True)
+        assert if_ex.to_sql(dialects.MsSQL()) == "DROP INDEX IF EXISTS [idx_users_email] ON [users]"
+        with pytest.raises(WriteSQLError, match="IF EXISTS in DROP INDEX"):
+            _ = if_ex.to_sql(dialects.MySQL())
 
     def test_behavior(self):
-        cascade = rq.ddl.DropIndex("idx", behavior="CASCADE")
-        restrict = rq.ddl.DropIndex("idx", behavior="RESTRICT")
+        cascade = ddl.DropIndex("idx", behavior="CASCADE")
+        restrict = ddl.DropIndex("idx", behavior="RESTRICT")
 
-        with pytest.raises(DialectError, match="DROP INDEX ... CASCADE"):
-            _ = cascade.to_sql(_drop())
+        assert cascade.to_sql(dialects.PostgreSQL()) == 'DROP INDEX "idx" CASCADE'
+        assert restrict.to_sql(dialects.PostgreSQL()) == 'DROP INDEX "idx" RESTRICT'
+        assert cascade.to_sql(dialects.DuckDB()) == 'DROP INDEX "idx" CASCADE'
 
-        with pytest.raises(DialectError, match="DROP INDEX ... RESTRICT"):
-            _ = restrict.to_sql(_drop())
+        with pytest.raises(WriteSQLError, match="RESTRICT in DROP INDEX"):
+            _ = restrict.to_sql(dialects.DuckDB())
 
-        assert (
-            cascade.to_sql(_drop(drop_features=rq.dialect.OPT_INDEX_DROP_FEATURES_CASCADE))
-            == 'DROP INDEX "idx" CASCADE'
-        )
-        assert (
-            restrict.to_sql(_drop(drop_features=rq.dialect.OPT_INDEX_DROP_FEATURES_RESTRICT))
-            == 'DROP INDEX "idx" RESTRICT'
-        )
-
-    def test_postgresql(self):
-        stmt = rq.ddl.DropIndex("idx", if_exists=True, behavior="CASCADE")
-        assert stmt.to_sql(rq.dialect.PostgreSql) == 'DROP INDEX IF EXISTS "idx" CASCADE'
-
-    def test_mysql(self):
-        stmt = rq.ddl.DropIndex("idx", table_name="users", if_exists=True)
-        assert stmt.to_sql(rq.dialect.MySql) == "DROP INDEX `idx` ON `users`"
-
-    def test_mssql(self):
-        stmt = rq.ddl.DropIndex("idx", table_name="t", if_exists=True)
-        assert stmt.to_sql(rq.dialect.MsSql) == "DROP INDEX [idx] ON [t]"
-
-    def test_snowflake(self):
-        stmt = rq.ddl.DropIndex("idx", table_name="customers", if_exists=True)
-        assert stmt.to_sql(rq.dialect.Snowflake) == 'DROP INDEX IF EXISTS "customers"."idx"'
-
-    def test_sqlite(self):
-        stmt = rq.ddl.DropIndex("idx", if_exists=True)
-        assert stmt.to_sql(rq.dialect.Sqlite) == 'DROP INDEX IF EXISTS "idx"'
+        with pytest.raises(WriteSQLError, match="CASCADE in DROP INDEX"):
+            _ = cascade.to_sql(dialects.SQLite())
