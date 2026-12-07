@@ -34,6 +34,9 @@ const CONFIG: abc::Config = abc::Config {
         restrict: true,
         table: abc::DropIndexTable::NameOnly,
     },
+    column_auto_increment: Some("GENERATED ALWAYS AS IDENTITY"),
+    table_features: abc::TableFeatures::GENERATED_COLUMN
+        .union(abc::TableFeatures::REFERENTIAL_ACTION),
 };
 
 impl abc::DialectExt for PostgreSQL {

@@ -3,6 +3,7 @@ use crate::ast::expr;
 use crate::dialects;
 use crate::dialects::DialectExt;
 use crate::error;
+use crate::traits::write_sql;
 
 impl super::WriteSQL for ddl::CreateSchema {
     fn write_sql<W: super::SQLWriter>(
@@ -289,6 +290,174 @@ impl super::WriteSQL for ddl::DropIndex {
         if let Some(behavior) = self.behavior {
             out.write(' ');
             out.write_str(behavior.into());
+        }
+
+        Ok(())
+    }
+}
+
+impl super::WriteSQL for ddl::Column {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let config = dialect.config();
+
+        dialect.write_identifier(out, &self.name);
+        out.write(' ');
+        self.data_type.write_sql(dialect, out)?;
+
+        if let Some(generated) = &self.generated {
+            if !config.table_features.contains(dialects::abc::TableFeatures::GENERATED_COLUMN) {
+                return Err(error::Error::write_sql_error(
+                    "GENERATED ALWAYS AS is not supported by this dialect",
+                ));
+            }
+
+            out.write_str(" GENERATED ALWAYS AS (");
+            generated.expression.write_sql(dialect, out)?;
+            out.write(')');
+
+            if let Some(typ) = generated.generated_type {
+                out.write(' ');
+                out.write_str(typ.into());
+            }
+        }
+
+        if self.primary_key {
+            out.write_str(" PRIMARY KEY");
+        }
+        if self.unique {
+            out.write_str(" UNIQUE");
+        }
+
+        if self.auto_increment {
+            let Some(kw) = config.column_auto_increment else {
+                return Err(error::Error::write_sql_error(
+                    "auto_increment is not supported by this dialect",
+                ));
+            };
+
+            out.write(' ');
+            out.write_str(kw);
+        }
+
+        if self.nullable {
+            out.write_str(" NULL");
+        } else {
+            out.write_str(" NOT NULL");
+        }
+
+        if let Some(default) = &self.default {
+            out.write_str(" DEFAULT ");
+            default.write_sql(dialect, out)?;
+        }
+
+        if let Some(check) = &self.check {
+            out.write_str(" CHECK (");
+            check.write_sql(dialect, out)?;
+            out.write(')');
+        }
+
+        if let Some(comment) = &self.comment
+            && config.table_features.contains(dialects::abc::TableFeatures::COLUMN_COMMENT)
+        {
+            out.write_str(" COMMENT ");
+            dialect.write_string_literal(out, comment);
+        }
+
+        if let Some(extra) = &self.extra {
+            out.write(' ');
+            out.write_str(extra);
+        }
+
+        Ok(())
+    }
+}
+
+impl super::WriteSQL for ddl::Constraint {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        if let Some(name) = self.name() {
+            out.write_str("CONSTRAINT ");
+            dialect.write_identifier(out, name);
+            out.write(' ');
+        }
+
+        match self {
+            Self::Unique(c) => {
+                out.write_str("UNIQUE (");
+                write_sql::write_identifiers(
+                    dialect,
+                    out,
+                    c.columns.iter().map(arcstr::ArcStr::as_str),
+                    ", ",
+                );
+                out.write(')');
+            }
+            Self::PrimaryKey(c) => {
+                out.write_str("PRIMARY KEY (");
+                write_sql::write_identifiers(
+                    dialect,
+                    out,
+                    c.columns.iter().map(arcstr::ArcStr::as_str),
+                    ", ",
+                );
+                out.write(')');
+            }
+            Self::ForeignKey(c) => {
+                out.write_str("FOREIGN KEY (");
+                write_sql::write_identifiers(
+                    dialect,
+                    out,
+                    c.columns.iter().map(arcstr::ArcStr::as_str),
+                    ", ",
+                );
+                out.write_str(") REFERENCES ");
+                c.references.write_sql(dialect, out)?;
+                out.write_str(" (");
+                write_sql::write_identifiers(
+                    dialect,
+                    out,
+                    c.ref_columns.iter().map(arcstr::ArcStr::as_str),
+                    ", ",
+                );
+                out.write(')');
+
+                let supports_actions = dialect
+                    .config()
+                    .table_features
+                    .contains(dialects::abc::TableFeatures::REFERENTIAL_ACTION);
+
+                if let Some(action) = c.on_delete {
+                    if !supports_actions {
+                        return Err(error::Error::write_sql_error(
+                            "ON DELETE referential action is not supported by this dialect",
+                        ));
+                    }
+                    out.write_str(" ON DELETE ");
+                    out.write_str(action.into());
+                }
+
+                if let Some(action) = c.on_update {
+                    if !supports_actions {
+                        return Err(error::Error::write_sql_error(
+                            "ON UPDATE referential action is not supported by this dialect",
+                        ));
+                    }
+                    out.write_str(" ON UPDATE ");
+                    out.write_str(action.into());
+                }
+            }
+            Self::Check(c) => {
+                out.write_str("CHECK (");
+                c.expression.write_sql(dialect, out)?;
+                out.write(')');
+            }
         }
 
         Ok(())

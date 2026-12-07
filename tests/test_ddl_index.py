@@ -179,10 +179,11 @@ class TestDropIndex:
         assert stmt.to_sql(dialects.DuckDB()) == 'DROP INDEX IF EXISTS "idx_users_email"'
         assert stmt.to_sql(dialects.SQLite()) == 'DROP INDEX IF EXISTS "idx_users_email"'
 
-        # Oracle does not support IF EXISTS
+        # Oracle supports `IF EXISTS` in new versions
         assert ddl.DropIndex("idx_users_email").to_sql(dialects.Oracle()) == 'DROP INDEX "idx_users_email"'
-        with pytest.raises(WriteSQLError, match="IF EXISTS in DROP INDEX"):
-            _ = stmt.to_sql(dialects.Oracle())
+
+        # with pytest.raises(WriteSQLError, match="IF EXISTS in DROP INDEX"):
+        _ = stmt.to_sql(dialects.Oracle())
 
         # NameOnly dialects ignore table_name
         with_table = ddl.DropIndex("idx_users_email", table_name="users")

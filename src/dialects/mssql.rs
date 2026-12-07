@@ -34,6 +34,8 @@ const CONFIG: abc::Config = abc::Config {
         restrict: false,
         table: abc::DropIndexTable::On,
     },
+    column_auto_increment: Some("IDENTITY(1,1)"),
+    table_features: abc::TableFeatures::REFERENTIAL_ACTION,
 };
 
 impl abc::DialectExt for MsSQL {

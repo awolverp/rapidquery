@@ -3,7 +3,7 @@ import typing
 from _typeshed import Self
 
 from .dialects import Dialect
-from .expr import Expr, Ident, _IntoExprIdent, _IntoIdent
+from .expr import Expr, Ident, _IntoDataType, _IntoExprIdent, _IntoExprLiteral, _IntoIdent
 
 class DataDefinitionLanguage:
     """Base of every DDL statement. Construct a subclass, not this class.
@@ -270,3 +270,192 @@ class DropIndex(DataDefinitionLanguage):
     @property
     def behavior(self) -> typing.Literal["CASCADE", "RESTRICT"] | None:
         """``CASCADE``, ``RESTRICT``, or ``None``."""
+
+@typing.final
+class Column:
+    """Column definition for ``CREATE TABLE`` / ``ALTER TABLE``.
+
+    Examples:
+        >>> from rapidquery.ddl import Column
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> Column("id", "INTEGER", primary_key=True).to_sql(PostgreSQL())
+        '"id" INTEGER PRIMARY KEY NOT NULL'
+    """
+
+    def __new__(
+        cls: type[Self],
+        name: str,
+        data_type: _IntoDataType,
+        /,
+        primary_key: bool = False,
+        unique: bool = False,
+        nullable: bool | None = None,
+        default: _IntoExprLiteral = ...,
+        check: _IntoExprLiteral = ...,
+        comment: str | None = None,
+        auto_increment: bool = False,
+        generated: _IntoExprLiteral = ...,
+        generated_type: typing.Literal["VIRTUAL", "STORED"] | str | None = None,
+        *,
+        extra: str | None = None,
+    ) -> Self:
+        """Construct a column definition.
+
+        Args:
+            name: Column name.
+            data_type: Column SQL data type (or object implementing ``__data_type__``).
+            primary_key: Emit ``PRIMARY KEY``.
+            unique: Emit ``UNIQUE`` (ignored when ``primary_key=True``).
+            nullable: Whether the column allows ``NULL``. Defaults to
+                ``not primary_key and not auto_increment``.
+            default: Default value expression.
+            check: Column-level ``CHECK`` constraint expression.
+            comment: Column comment (emitted on dialects supporting inline comments).
+            auto_increment: Emit dialect auto-increment / identity syntax.
+            generated: Expression for ``GENERATED ALWAYS AS (...)``.
+            generated_type: Optional storage mode.
+            extra: Raw SQL appended to the end of the column definition.
+        """
+        ...
+
+    @property
+    def name(self) -> str:
+        """Column name."""
+
+    @property
+    def data_type(self) -> str:
+        """Column data type string."""
+
+    @property
+    def primary_key(self) -> bool:
+        """Whether ``PRIMARY KEY`` is set."""
+
+    @property
+    def unique(self) -> bool:
+        """Whether ``UNIQUE`` is set."""
+
+    @property
+    def nullable(self) -> bool:
+        """Whether the column allows ``NULL``."""
+
+    @property
+    def default(self) -> Expr | None:
+        """Default value expression, or ``None``."""
+
+    @property
+    def check(self) -> Expr | None:
+        """Column-level ``CHECK`` expression, or ``None``."""
+
+    @property
+    def extra(self) -> str | None:
+        """Extra raw SQL, or ``None``."""
+
+    @property
+    def comment(self) -> str | None:
+        """Column comment, or ``None``."""
+
+    @property
+    def auto_increment(self) -> bool:
+        """Whether auto-increment / identity is enabled."""
+
+    @property
+    def generated(self) -> Expr | None:
+        """Generated column expression, or ``None``."""
+
+    @property
+    def generated_type(self) -> typing.Literal["VIRTUAL", "STORED"] | None:
+        """Generated column storage mode, or ``None``."""
+
+    def to_expr(self) -> Ident:
+        """Return an ``Ident`` referencing this column."""
+
+    def to_sql(self, dialect: Dialect) -> str:
+        """Render this column definition as raw SQL."""
+
+class Constraint:
+    """Base class for table-level constraints. Construct a subclass, not this class."""
+
+    @property
+    def name(self) -> str | None:
+        """Optional constraint name."""
+
+    def to_sql(self, dialect: Dialect) -> str:
+        """
+        Render this constraint as raw SQL.
+
+        Note: `Constraint`s are not `DataDefinitionLanguage`, and this method
+              generates an incomplete SQL. `Constraint`s are designed for `CreateTable`.
+        """
+
+@typing.final
+class UniqueConstraint(Constraint):
+    """Table-level ``UNIQUE`` constraint."""
+
+    def __new__(cls: type[Self], *columns: str, name: str | None = None) -> Self:
+        """Construct a ``UNIQUE`` constraint over one or more columns."""
+        ...
+
+    @property
+    def columns(self) -> tuple[str, ...]:
+        """Constrained column names."""
+
+@typing.final
+class PrimaryKeyConstraint(Constraint):
+    """Table-level ``PRIMARY KEY`` constraint."""
+
+    def __new__(cls: type[Self], *columns: str, name: str | None = None) -> Self:
+        """Construct a ``PRIMARY KEY`` constraint over one or more columns."""
+        ...
+
+    @property
+    def columns(self) -> tuple[str, ...]:
+        """Constrained column names."""
+
+@typing.final
+class ForeignKeyConstraint(Constraint):
+    """Table-level ``FOREIGN KEY`` constraint."""
+
+    def __new__(
+        cls: type[Self],
+        columns: typing.Sequence[str],
+        references: _IntoIdent,
+        ref_columns: typing.Sequence[str],
+        *,
+        name: str | None = None,
+        on_delete: typing.Literal["RESTRICT", "CASCADE", "SET NULL", "NO ACTION", "SET DEFAULT"] | str | None = None,
+        on_update: typing.Literal["RESTRICT", "CASCADE", "SET NULL", "NO ACTION", "SET DEFAULT"] | str | None = None,
+    ) -> Self:
+        """Construct a ``FOREIGN KEY`` constraint."""
+        ...
+
+    @property
+    def columns(self) -> tuple[str, ...]:
+        """Local column names."""
+
+    @property
+    def references(self) -> Ident:
+        """Referenced table identifier."""
+
+    @property
+    def ref_columns(self) -> tuple[str, ...]:
+        """Referenced column names."""
+
+    @property
+    def on_delete(self) -> typing.Literal["RESTRICT", "CASCADE", "SET NULL", "NO ACTION", "SET DEFAULT"] | None:
+        """``ON DELETE`` referential action, or ``None``."""
+
+    @property
+    def on_update(self) -> typing.Literal["RESTRICT", "CASCADE", "SET NULL", "NO ACTION", "SET DEFAULT"] | None:
+        """``ON UPDATE`` referential action, or ``None``."""
+
+@typing.final
+class CheckConstraint(Constraint):
+    """Table-level ``CHECK`` constraint."""
+
+    def __new__(cls: type[Self], expression: _IntoExprLiteral, *, name: str | None = None) -> Self:
+        """Construct a ``CHECK`` constraint."""
+        ...
+
+    @property
+    def expression(self) -> Expr:
+        """Predicate inside ``CHECK (...)``."""

@@ -139,4 +139,18 @@ pub mod ddl_mod {
     use ddl::PyDropIndex;
     #[pymodule_export]
     use ddl::PyIndexColumn;
+
+    // Table
+    #[pymodule_export]
+    use ddl::PyCheckConstraint;
+    #[pymodule_export]
+    use ddl::PyColumn;
+    #[pymodule_export]
+    use ddl::PyConstraint;
+    #[pymodule_export]
+    use ddl::PyForeignKeyConstraint;
+    #[pymodule_export]
+    use ddl::PyPrimaryKeyConstraint;
+    #[pymodule_export]
+    use ddl::PyUniqueConstraint;
 }

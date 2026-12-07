@@ -34,6 +34,8 @@ const CONFIG: abc::Config = abc::Config {
         restrict: false,
         table: abc::DropIndexTable::NameOnly,
     },
+    column_auto_increment: None,
+    table_features: abc::TableFeatures::GENERATED_COLUMN,
 };
 
 impl abc::DialectExt for DuckDB {

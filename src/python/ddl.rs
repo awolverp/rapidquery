@@ -35,6 +35,25 @@ pub struct PyCreateIndex(pub(super) ddl::CreateIndex);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PyDropIndex(pub(super) ddl::DropIndex);
 
+/// Column definition. Wraps [`Column`](struct@crate::ast::ddl::Column).
+#[rapidquery_macros::pyclass("rapidquery.ddl.Column")]
+#[derive(Debug, Clone)]
+pub struct PyColumn(pub(super) ddl::Column);
+
+rapidquery_macros::pyclass_dispatch! {
+    #[derive(Debug)]
+    "rapidquery.ddl.Constraint" PyConstraint(ddl::Constraint),
+
+    #[derive(Debug)]
+    "rapidquery.ddl.UniqueConstraint" PyUniqueConstraint => ddl::Constraint::Unique(ddl::UniqueConstraint),
+    #[derive(Debug)]
+    "rapidquery.ddl.PrimaryKeyConstraint" PyPrimaryKeyConstraint => ddl::Constraint::PrimaryKey(ddl::PrimaryKeyConstraint),
+    #[derive(Debug)]
+    "rapidquery.ddl.ForeignKeyConstraint" PyForeignKeyConstraint => ddl::Constraint::ForeignKey(ddl::ForeignKeyConstraint),
+    #[derive(Debug)]
+    "rapidquery.ddl.CheckConstraint" PyCheckConstraint => ddl::Constraint::Check(ddl::CheckConstraint),
+}
+
 #[pyo3::pymethods]
 impl PyCreateSchema {
     #[new]
@@ -404,5 +423,407 @@ impl PyDropIndex {
 
         let fmt = slf.0.python_repr(slf.py())?;
         Ok(fmt.into_string())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyColumn {
+    #[new]
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature=(
+        name,
+        data_type,
+        /,
+        primary_key=false,
+        unique=false,
+        nullable=None,
+        default=pyutils::Maybe::Undefined,
+        check=pyutils::Maybe::Undefined,
+        comment=None,
+        auto_increment=false,
+        generated=pyutils::Maybe::Undefined,
+        generated_type=None,
+        *,
+        extra=None,
+    ))]
+    fn new(
+        name: &str,
+        data_type: from_pyobject::IntoDataType,
+        primary_key: bool,
+        unique: bool,
+        nullable: Option<bool>,
+        default: pyutils::Maybe<from_pyobject::IntoExpr>,
+        check: pyutils::Maybe<from_pyobject::IntoExpr>,
+        comment: Option<&str>,
+        auto_increment: bool,
+        generated: pyutils::Maybe<from_pyobject::IntoExpr>,
+        generated_type: Option<from_pyobject::IntoFromStr<ddl::ColumnGeneratedType>>,
+        extra: Option<&str>,
+    ) -> error::Result<Self> {
+        if name.is_empty() {
+            return Err(error::Error::value_error("column name cannot be empty"));
+        }
+
+        let nullable = nullable.unwrap_or(!primary_key && !auto_increment);
+
+        Ok(Self(ddl::Column {
+            name: arcstr::ArcStr::from(name),
+            data_type: data_type.0,
+            primary_key,
+            // primary_key columns are unique by default, so `UNIQUE` is redundant.
+            unique: !primary_key && unique,
+            nullable,
+            default: default.ok().map(|x| x.0),
+            check: check.ok().map(|x| x.0),
+            extra: extra.map(arcstr::ArcStr::from),
+            comment: comment.map(arcstr::ArcStr::from),
+            auto_increment,
+            generated: generated.ok().map(|x| ddl::ColumnGenerated {
+                expression: x.0,
+                generated_type: generated_type.map(|t| t.0),
+            }),
+        }))
+    }
+
+    #[getter]
+    fn name(&self) -> &str {
+        &self.0.name
+    }
+
+    #[getter]
+    fn data_type(&self) -> &str {
+        self.0.data_type.as_str()
+    }
+
+    #[getter]
+    fn primary_key(&self) -> bool {
+        self.0.primary_key
+    }
+
+    #[getter]
+    fn unique(&self) -> bool {
+        self.0.unique
+    }
+
+    #[getter]
+    fn nullable(&self) -> bool {
+        self.0.nullable
+    }
+
+    #[getter]
+    fn default(&self) -> Option<expr::Expr> {
+        self.0.default.clone()
+    }
+
+    #[getter]
+    fn check(&self) -> Option<expr::Expr> {
+        self.0.check.clone()
+    }
+
+    #[getter]
+    fn extra(&self) -> Option<&str> {
+        self.0.extra.as_deref()
+    }
+
+    #[getter]
+    fn comment(&self) -> Option<&str> {
+        self.0.comment.as_deref()
+    }
+
+    #[getter]
+    fn auto_increment(&self) -> bool {
+        self.0.auto_increment
+    }
+
+    #[getter]
+    fn generated(&self) -> Option<expr::Expr> {
+        self.0.generated.as_ref().map(|x| x.expression.clone())
+    }
+
+    #[getter]
+    fn generated_type(&self) -> Option<&'static str> {
+        self.0.generated.as_ref().and_then(|x| x.generated_type.map(Into::into))
+    }
+
+    #[getter]
+    fn __expr__(&self) -> error::Result<expr::Expr> {
+        Ok(expr::Expr::new(expr::Ident::from(expr::IdentPart::quoted(self.0.name.as_str())?)))
+    }
+
+    #[getter]
+    #[inline(always)]
+    fn __ident__(&self) -> error::Result<expr::Expr> {
+        self.__expr__()
+    }
+
+    #[inline(always)]
+    fn to_expr(&self) -> error::Result<expr::Expr> {
+        self.__expr__()
+    }
+
+    /// Render this column definition as raw SQL.
+    fn to_sql(
+        &self,
+        dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
+    ) -> error::Result<String> {
+        use crate::traits::write_sql::Buffered;
+
+        Buffered::from_write_sql(dialect.py(), 128, &self.0, dialect.get().as_ref())
+            .map(Buffered::into_string)
+    }
+
+    fn __richcmp__(
+        slf: pyo3::PyRef<'_, Self>,
+        other: pyo3::Bound<'_, pyo3::PyAny>,
+        op: pyo3::basic::CompareOp,
+    ) -> pyo3::PyResult<pyo3::Py<pyo3::PyAny>> {
+        use pyo3::IntoPyObjectExt;
+
+        match op {
+            pyo3::basic::CompareOp::Eq => {
+                if let Ok(other) = other.cast::<Self>() {
+                    slf.0.python_eq(slf.py(), &other.get().0)?.into_py_any(slf.py())
+                } else {
+                    Ok(slf.py().NotImplemented())
+                }
+            }
+            pyo3::basic::CompareOp::Ne => {
+                if let Ok(other) = other.cast::<Self>() {
+                    (!slf.0.python_eq(slf.py(), &other.get().0)?).into_py_any(slf.py())
+                } else {
+                    Ok(slf.py().NotImplemented())
+                }
+            }
+            _ => Ok(slf.py().NotImplemented()),
+        }
+    }
+
+    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
+        use crate::traits::PythonRepr;
+
+        let fmt = slf.0.python_repr(slf.py())?;
+        Ok(fmt.into_string())
+    }
+}
+
+fn collect_constraint_columns(columns: pyutils::ArgsType) -> error::Result<Vec<arcstr::ArcStr>> {
+    use pyo3::types::PyAnyMethods;
+    use pyo3::types::PyTupleMethods;
+
+    if columns.is_empty() {
+        return Err(error::Error::value_error("at least one column is required"));
+    }
+
+    let mut converted = Vec::with_capacity(columns.len());
+    for c in columns.iter() {
+        let s = c.extract::<&str>()?;
+        if s.is_empty() {
+            return Err(error::Error::value_error("column name cannot be empty"));
+        }
+        converted.push(arcstr::ArcStr::from(s));
+    }
+
+    Ok(converted)
+}
+
+fn normalize_constraint_name(name: Option<&str>) -> error::Result<Option<arcstr::ArcStr>> {
+    match name {
+        None => Ok(None),
+        Some("") => Err(error::Error::value_error("constraint name cannot be empty")),
+        Some(n) => Ok(Some(arcstr::ArcStr::from(n))),
+    }
+}
+
+fn arcstr_slice_to_py_tuple<'py>(
+    py: pyo3::Python<'py>,
+    items: &[arcstr::ArcStr],
+) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
+    unsafe {
+        pyutils::iterator_to_tuple(
+            py,
+            items.len() as isize,
+            items.iter().map(|col| Ok(pyo3::types::PyString::new(py, col.as_str()).into_ptr())),
+        )
+    }
+}
+
+#[pyo3::pymethods]
+impl PyConstraint {
+    #[getter]
+    fn name(&self) -> Option<&str> {
+        self.0.name()
+    }
+
+    /// Render this constraint as raw SQL.
+    fn to_sql(
+        &self,
+        dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
+    ) -> error::Result<String> {
+        use crate::traits::write_sql::Buffered;
+
+        Buffered::from_write_sql(dialect.py(), 128, &self.0, dialect.get().as_ref())
+            .map(Buffered::into_string)
+    }
+
+    fn __richcmp__(
+        slf: pyo3::PyRef<'_, Self>,
+        other: pyo3::Bound<'_, pyo3::PyAny>,
+        op: pyo3::basic::CompareOp,
+    ) -> pyo3::PyResult<pyo3::Py<pyo3::PyAny>> {
+        use pyo3::IntoPyObjectExt;
+
+        match op {
+            pyo3::basic::CompareOp::Eq => {
+                if let Ok(other) = other.cast::<Self>() {
+                    slf.0.python_eq(slf.py(), &other.get().0)?.into_py_any(slf.py())
+                } else {
+                    Ok(slf.py().NotImplemented())
+                }
+            }
+            pyo3::basic::CompareOp::Ne => {
+                if let Ok(other) = other.cast::<Self>() {
+                    (!slf.0.python_eq(slf.py(), &other.get().0)?).into_py_any(slf.py())
+                } else {
+                    Ok(slf.py().NotImplemented())
+                }
+            }
+            _ => Ok(slf.py().NotImplemented()),
+        }
+    }
+
+    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
+        use crate::traits::PythonRepr;
+
+        let fmt = slf.0.python_repr(slf.py())?;
+        Ok(fmt.into_string())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyUniqueConstraint {
+    #[new]
+    #[pyo3(signature=(*columns, name=None))]
+    fn new(
+        columns: pyutils::ArgsType,
+        name: Option<&str>,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        let inner = ddl::UniqueConstraint {
+            name: normalize_constraint_name(name)?,
+            columns: collect_constraint_columns(columns)?,
+        };
+
+        Ok(pyo3::PyClassInitializer::from(PyConstraint(ddl::Constraint::Unique(inner)))
+            .add_subclass(Self))
+    }
+
+    #[getter]
+    fn columns<'py>(slf: pyo3::PyRef<'py, Self>) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
+        arcstr_slice_to_py_tuple(slf.py(), &Self::to_inner(&slf).columns)
+    }
+}
+
+#[pyo3::pymethods]
+impl PyPrimaryKeyConstraint {
+    #[new]
+    #[pyo3(signature=(*columns, name=None))]
+    fn new(
+        columns: pyutils::ArgsType,
+        name: Option<&str>,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        let inner = ddl::PrimaryKeyConstraint {
+            name: normalize_constraint_name(name)?,
+            columns: collect_constraint_columns(columns)?,
+        };
+
+        Ok(pyo3::PyClassInitializer::from(PyConstraint(ddl::Constraint::PrimaryKey(inner)))
+            .add_subclass(Self))
+    }
+
+    #[getter]
+    fn columns<'py>(slf: pyo3::PyRef<'py, Self>) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
+        arcstr_slice_to_py_tuple(slf.py(), &Self::to_inner(&slf).columns)
+    }
+}
+
+#[pyo3::pymethods]
+impl PyForeignKeyConstraint {
+    #[new]
+    #[pyo3(signature=(columns, references, ref_columns, *, name=None, on_delete=None, on_update=None))]
+    fn new(
+        columns: Vec<String>,
+        references: from_pyobject::IntoIdent,
+        ref_columns: Vec<String>,
+        name: Option<&str>,
+        on_delete: Option<from_pyobject::IntoFromStr<ddl::ReferentialAction>>,
+        on_update: Option<from_pyobject::IntoFromStr<ddl::ReferentialAction>>,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        if columns.is_empty() || columns.iter().any(String::is_empty) {
+            return Err(error::Error::value_error("at least one non-empty column is required"));
+        }
+        if ref_columns.is_empty() || ref_columns.iter().any(String::is_empty) {
+            return Err(error::Error::value_error("at least one non-empty ref_column is required"));
+        }
+
+        let inner = ddl::ForeignKeyConstraint {
+            name: normalize_constraint_name(name)?,
+            columns: columns.into_iter().map(arcstr::ArcStr::from).collect(),
+            references: references.0,
+            ref_columns: ref_columns.into_iter().map(arcstr::ArcStr::from).collect(),
+            on_delete: on_delete.map(|x| x.0),
+            on_update: on_update.map(|x| x.0),
+        };
+
+        Ok(pyo3::PyClassInitializer::from(PyConstraint(ddl::Constraint::ForeignKey(inner)))
+            .add_subclass(Self))
+    }
+
+    #[getter]
+    fn columns<'py>(slf: pyo3::PyRef<'py, Self>) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
+        arcstr_slice_to_py_tuple(slf.py(), &Self::to_inner(&slf).columns)
+    }
+
+    #[getter]
+    fn references(slf: pyo3::PyRef<'_, Self>) -> expr::Expr {
+        expr::Expr::new(Self::to_inner(&slf).references.clone())
+    }
+
+    #[getter]
+    fn ref_columns<'py>(
+        slf: pyo3::PyRef<'py, Self>,
+    ) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
+        arcstr_slice_to_py_tuple(slf.py(), &Self::to_inner(&slf).ref_columns)
+    }
+
+    #[getter]
+    fn on_delete(slf: pyo3::PyRef<'_, Self>) -> Option<&'static str> {
+        Self::to_inner(&slf).on_delete.map(Into::into)
+    }
+
+    #[getter]
+    fn on_update(slf: pyo3::PyRef<'_, Self>) -> Option<&'static str> {
+        Self::to_inner(&slf).on_update.map(Into::into)
+    }
+}
+
+#[pyo3::pymethods]
+impl PyCheckConstraint {
+    #[new]
+    #[pyo3(signature=(expression, *, name=None))]
+    fn new(
+        expression: from_pyobject::IntoExpr,
+        name: Option<&str>,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        let inner = ddl::CheckConstraint {
+            name: normalize_constraint_name(name)?,
+            expression: expression.0,
+        };
+
+        Ok(pyo3::PyClassInitializer::from(PyConstraint(ddl::Constraint::Check(inner)))
+            .add_subclass(Self))
+    }
+
+    #[getter]
+    fn expression(slf: pyo3::PyRef<'_, Self>) -> expr::Expr {
+        Self::to_inner(&slf).expression.clone()
     }
 }

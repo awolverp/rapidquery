@@ -344,6 +344,13 @@ pub struct Config {
 
     /// Features supported for `DROP INDEX`.
     pub drop_index_features: DropIndexFeatures,
+
+    /// Syntax for auto-increment / identity columns, or `None` if unsupported.
+    pub column_auto_increment: Option<&'static str>,
+
+    /// Table and column capabilities.
+    #[define(bits { GENERATED_COLUMN, COLUMN_COMMENT, REFERENTIAL_ACTION })]
+    pub table_features: TableFeatures,
 }
 
 #[derive(Debug)]
