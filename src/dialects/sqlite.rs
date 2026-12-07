@@ -35,10 +35,11 @@ const CONFIG: abc::Config = abc::Config {
         restrict: false,
         table: abc::DropIndexTable::NameOnly,
     },
-    column_auto_increment: Some("AUTOINCREMENT"),
-    table_temporary: Some("TEMPORARY"),
-    table_features: abc::TableFeatures::GENERATED_COLUMN
-        .union(abc::TableFeatures::REFERENTIAL_ACTION),
+    column_features: abc::ColumnFeatures {
+        auto_increment: Some("AUTOINCREMENT"),
+        features: abc::ColumnFeatureFlags::GENERATED,
+    },
+    referential_action: true,
 };
 
 impl abc::DialectExt for SQLite {

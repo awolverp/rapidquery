@@ -96,7 +96,7 @@ impl GeneratedType {
             Body::Enum(variants) => {
                 quote! {
                     #(#docs)*
-                    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+                    #[derive(Debug, Clone, PartialEq, Eq, Hash)]
                     #vis enum #name {
                         #(#variants),*
                     }

@@ -36,10 +36,11 @@ const CONFIG: abc::Config = abc::Config {
         restrict: false,
         table: abc::DropIndexTable::NameOnly,
     },
-    column_auto_increment: Some("GENERATED ALWAYS AS IDENTITY"),
-    table_temporary: Some("PRIVATE TEMPORARY"),
-    table_features: abc::TableFeatures::GENERATED_COLUMN
-        .union(abc::TableFeatures::REFERENTIAL_ACTION),
+    column_features: abc::ColumnFeatures {
+        auto_increment: Some("GENERATED ALWAYS AS IDENTITY"),
+        features: abc::ColumnFeatureFlags::GENERATED,
+    },
+    referential_action: true,
 };
 
 impl abc::DialectExt for Oracle {
@@ -151,6 +152,19 @@ impl abc::DialectExt for Oracle {
         _if_not_exists: bool,
     ) -> crate::error::Result<crate::dialects::abc::CreateSchemaFeatures> {
         Err(error::Error::write_sql_error("CREATE SCHEMA is not supported by this dialect"))
+    }
+
+    #[inline]
+    fn create_table_features(
+        &self,
+        _name: &crate::ast::expr::Ident,
+        _if_not_exists: bool,
+    ) -> crate::error::Result<crate::dialects::abc::CreateTableFeatures> {
+        Ok(abc::CreateTableFeatures {
+            temporary: Some("PRIVATE TEMPORARY"),
+            comment: false,
+            if_not_exists: abc::CreateTableIfNotExists::Standard,
+        })
     }
 }
 

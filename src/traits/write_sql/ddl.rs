@@ -147,7 +147,7 @@ impl super::WriteSQL for ddl::CreateIndex {
             ));
         }
 
-        let using = match (&self.index_type, features.index_type) {
+        let using = match (&self.index_type, &features.index_type) {
             (None, _) => None,
             (Some(_), dialects::abc::IndexTypePlacement::Unsupported) => {
                 return Err(error::Error::write_sql_error(
@@ -260,7 +260,7 @@ impl super::WriteSQL for ddl::DropIndex {
             out.write_str("IF EXISTS ");
         }
 
-        match (features.table, &self.table_name) {
+        match (&features.table, &self.table_name) {
             (dialects::abc::DropIndexTable::NameOnly, None) => {
                 dialect.write_identifier(out, &self.name);
             }
@@ -309,7 +309,11 @@ impl super::WriteSQL for ddl::Column {
         self.data_type.write_sql(dialect, out)?;
 
         if let Some(generated) = &self.generated {
-            if !config.table_features.contains(dialects::abc::TableFeatures::GENERATED_COLUMN) {
+            if !config
+                .column_features
+                .features
+                .contains(dialects::abc::ColumnFeatureFlags::GENERATED)
+            {
                 return Err(error::Error::write_sql_error(
                     "GENERATED ALWAYS AS is not supported by this dialect",
                 ));
@@ -333,7 +337,7 @@ impl super::WriteSQL for ddl::Column {
         }
 
         if self.auto_increment {
-            let Some(kw) = config.column_auto_increment else {
+            let Some(kw) = config.column_features.auto_increment else {
                 return Err(error::Error::write_sql_error(
                     "auto_increment is not supported by this dialect",
                 ));
@@ -361,7 +365,7 @@ impl super::WriteSQL for ddl::Column {
         }
 
         if let Some(comment) = &self.comment
-            && config.table_features.contains(dialects::abc::TableFeatures::COLUMN_COMMENT)
+            && config.column_features.features.contains(dialects::abc::ColumnFeatureFlags::COMMENT)
         {
             out.write_str(" COMMENT ");
             dialect.write_string_literal(out, comment);
@@ -428,10 +432,7 @@ impl super::WriteSQL for ddl::Constraint {
                 );
                 out.write(')');
 
-                let supports_actions = dialect
-                    .config()
-                    .table_features
-                    .contains(dialects::abc::TableFeatures::REFERENTIAL_ACTION);
+                let supports_actions = dialect.config().referential_action;
 
                 if let Some(action) = c.on_delete {
                     if !supports_actions {
@@ -470,9 +471,10 @@ impl super::WriteSQL for ddl::CreateTable {
         dialect: &dialects::Dialect,
         out: &mut W,
     ) -> Result<(), error::Error> {
-        let config = dialect.config();
+        let features = dialect.create_table_features(&self.name, self.if_not_exists)?;
+
         let temporary = if self.temporary {
-            let Some(kw) = config.table_temporary else {
+            let Some(kw) = features.temporary else {
                 return Err(error::Error::write_sql_error(
                     "temporary tables are not supported by this dialect",
                 ));
@@ -482,13 +484,9 @@ impl super::WriteSQL for ddl::CreateTable {
             None
         };
 
-        let if_not_exists = if self.if_not_exists {
-            Some(dialect.create_table_if_not_exists(&self.name)?)
-        } else {
-            None
-        };
-
-        if let Some(dialects::abc::CreateSchemaIfNotExists::WrapBy(start, _)) = &if_not_exists {
+        if self.if_not_exists
+            && let dialects::abc::CreateTableIfNotExists::WrapBy(start, _) = &features.if_not_exists
+        {
             out.write_str(start.as_str());
         }
 
@@ -501,7 +499,9 @@ impl super::WriteSQL for ddl::CreateTable {
 
         out.write_str("TABLE ");
 
-        if matches!(if_not_exists, Some(dialects::abc::CreateSchemaIfNotExists::Standard)) {
+        if self.if_not_exists
+            && matches!(features.if_not_exists, dialects::abc::CreateTableIfNotExists::Standard)
+        {
             out.write_str("IF NOT EXISTS ");
         }
 
@@ -521,7 +521,7 @@ impl super::WriteSQL for ddl::CreateTable {
         out.write(')');
 
         if let Some(comment) = &self.comment
-            && config.table_features.contains(dialects::abc::TableFeatures::TABLE_COMMENT)
+            && features.comment
         {
             out.write_str(" COMMENT ");
             dialect.write_string_literal(out, comment);
@@ -532,7 +532,9 @@ impl super::WriteSQL for ddl::CreateTable {
             out.write_str(extra);
         }
 
-        if let Some(dialects::abc::CreateSchemaIfNotExists::WrapBy(_, end)) = &if_not_exists {
+        if self.if_not_exists
+            && let dialects::abc::CreateTableIfNotExists::WrapBy(_, end) = &features.if_not_exists
+        {
             out.write_str(end.as_str());
         }
 

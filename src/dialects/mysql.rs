@@ -34,12 +34,11 @@ const CONFIG: abc::Config = abc::Config {
         restrict: false,
         table: abc::DropIndexTable::On,
     },
-    column_auto_increment: Some("AUTO_INCREMENT"),
-    table_temporary: Some("TEMPORARY"),
-    table_features: abc::TableFeatures::GENERATED_COLUMN
-        .union(abc::TableFeatures::COLUMN_COMMENT)
-        .union(abc::TableFeatures::REFERENTIAL_ACTION)
-        .union(abc::TableFeatures::TABLE_COMMENT),
+    column_features: abc::ColumnFeatures {
+        auto_increment: Some("AUTO_INCREMENT"),
+        features: abc::ColumnFeatureFlags::GENERATED.union(abc::ColumnFeatureFlags::COMMENT),
+    },
+    referential_action: true,
 };
 
 impl abc::DialectExt for MySQL {
@@ -99,6 +98,19 @@ impl abc::DialectExt for MySQL {
             }
             _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),
         }
+    }
+
+    #[inline]
+    fn create_table_features(
+        &self,
+        _name: &crate::ast::expr::Ident,
+        _if_not_exists: bool,
+    ) -> crate::error::Result<crate::dialects::abc::CreateTableFeatures> {
+        Ok(abc::CreateTableFeatures {
+            temporary: Some("TEMPORARY"),
+            comment: true,
+            if_not_exists: abc::CreateTableIfNotExists::Standard,
+        })
     }
 }
 

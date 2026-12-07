@@ -34,10 +34,11 @@ const CONFIG: abc::Config = abc::Config {
         restrict: true,
         table: abc::DropIndexTable::NameOnly,
     },
-    column_auto_increment: Some("GENERATED ALWAYS AS IDENTITY"),
-    table_temporary: Some("TEMPORARY"),
-    table_features: abc::TableFeatures::GENERATED_COLUMN
-        .union(abc::TableFeatures::REFERENTIAL_ACTION),
+    column_features: abc::ColumnFeatures {
+        auto_increment: Some("GENERATED ALWAYS AS IDENTITY"),
+        features: abc::ColumnFeatureFlags::GENERATED,
+    },
+    referential_action: true,
 };
 
 impl abc::DialectExt for PostgreSQL {

@@ -188,7 +188,7 @@ impl super::WriteSQL for expr::Function {
         }
 
         let (null_treatment_inside_paren, null_treatment_postfix): (Option<&str>, Option<&str>) =
-            match (self.null_treatment, config.null_treatment) {
+            match (self.null_treatment, &config.null_treatment) {
                 (Some(x), dialects::abc::NullTreatment::Postfix) => (None, Some(x.into())),
                 (Some(x), dialects::abc::NullTreatment::InsideParens) => (Some(x.into()), None),
                 (
@@ -258,7 +258,7 @@ impl super::WriteSQL for expr::IsEqual {
 
         let config = dialect.config();
 
-        match (config.boolean_format, self.kind) {
+        match (&config.boolean_format, self.kind) {
             (_, expr::IsKind::Null) => {
                 if self.negated {
                     out.write_str(" IS NOT ");

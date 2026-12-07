@@ -111,7 +111,7 @@ pub(super) unsafe fn write_bool<W: RqWrite>(
 
         let config = cfg.config();
 
-        match (config.boolean_format, value) {
+        match (&config.boolean_format, value) {
             (BooleanFormat::Integer, false) => {
                 out.write('0');
             }

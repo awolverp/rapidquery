@@ -229,14 +229,19 @@ pub trait DialectExt {
         })
     }
 
-    /// How `CREATE TABLE IF NOT EXISTS` is rendered.
+    /// How `CREATE TABLE` is rendered.
     #[inline]
     #[allow(unused_variables)]
-    fn create_table_if_not_exists(
+    fn create_table_features(
         &self,
         name: &crate::ast::expr::Ident,
-    ) -> crate::error::Result<crate::dialects::abc::CreateSchemaIfNotExists> {
-        Ok(CreateSchemaIfNotExists::Standard)
+        if_not_exists: bool,
+    ) -> crate::error::Result<crate::dialects::abc::CreateTableFeatures> {
+        Ok(CreateTableFeatures {
+            temporary: Some("TEMPORARY"),
+            comment: false,
+            if_not_exists: CreateTableIfNotExists::Standard,
+        })
     }
 }
 
@@ -355,15 +360,11 @@ pub struct Config {
     /// Features supported for `DROP INDEX`.
     pub drop_index_features: DropIndexFeatures,
 
-    /// Syntax for auto-increment / identity columns, or `None` if unsupported.
-    pub column_auto_increment: Option<&'static str>,
+    /// Column capabilities.
+    pub column_features: ColumnFeatures,
 
-    /// Keyword used for temporary tables (e.g. `TEMPORARY`), or `None` if unsupported.
-    pub table_temporary: Option<&'static str>,
-
-    /// Table and column capabilities.
-    #[define(bits { GENERATED_COLUMN, COLUMN_COMMENT, REFERENTIAL_ACTION, TABLE_COMMENT })]
-    pub table_features: TableFeatures,
+    /// Whether `ON DELETE` / `ON UPDATE` referential actions are supported.
+    pub referential_action: bool,
 }
 
 #[derive(Debug)]
@@ -428,46 +429,56 @@ pub enum LikeAnySyntax {
     PatternList,
 }
 
-#[derive(Debug)]
-pub enum CreateSchemaIfNotExists {
-    Standard,
-    WrapBy(String, String),
-}
-
+#[rapidquery_macros::define_options]
 #[derive(Debug)]
 pub struct CreateSchemaFeatures {
     pub authorization: bool,
+
+    #[define(enum { Standard, WrapBy(String, String) })]
     pub if_not_exists: CreateSchemaIfNotExists,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IndexTypePlacement {
-    Unsupported,
-    BeforeColumns,
-    AfterColumns,
+#[rapidquery_macros::define_options]
+#[derive(Debug)]
+pub struct CreateTableFeatures {
+    pub temporary: Option<&'static str>,
+    pub comment: bool,
+
+    #[define(enum { Standard, WrapBy(String, String) })]
+    pub if_not_exists: CreateTableIfNotExists,
 }
 
+#[rapidquery_macros::define_options]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ColumnFeatures {
+    /// Syntax for auto-increment / identity columns, or `None` if unsupported.
+    pub auto_increment: Option<&'static str>,
+
+    /// Column feature flags.
+    #[define(bits { GENERATED, COMMENT })]
+    pub features: ColumnFeatureFlags,
+}
+
+#[rapidquery_macros::define_options]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreateIndexFeatures {
     pub if_not_exists: bool,
     pub column_order: bool,
     pub expressions: bool,
     pub partial: bool,
     pub include: bool,
+
+    #[define(enum { Unsupported, BeforeColumns, AfterColumns })]
     pub index_type: IndexTypePlacement,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DropIndexTable {
-    NameOnly,
-    On,
-    Qualified,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[rapidquery_macros::define_options]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DropIndexFeatures {
     pub if_exists: bool,
     pub cascade: bool,
     pub restrict: bool,
+
+    #[define(enum { NameOnly, On, Qualified })]
     pub table: DropIndexTable,
 }
