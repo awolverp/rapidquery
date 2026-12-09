@@ -435,7 +435,10 @@ class Ident(Expr):
         '"users"."id"'
     """
 
-    def __new__(cls: type[Self], *parts: _IntoExprIdent) -> Self:
+    def __new__(
+        cls: type[Self],
+        *parts: str | Unquote | Ident | Asterisk | type[Asterisk] | _IdentClassVarProtocol | _IdentPropertyProtocol,
+    ) -> Self:
         """
         Build an identifier from parts.
 
@@ -532,7 +535,7 @@ class Function(Expr):
         '"count"("id")'
     """
 
-    def __new__(cls: type[Self], name: _IntoExprIdent, /, *args: _IntoExprLiteral, distinct: bool = False) -> Self:
+    def __new__(cls: type[Self], name: _IntoIdent, /, *args: _IntoExprLiteral, distinct: bool = False) -> Self:
         """
         Build a call.
 

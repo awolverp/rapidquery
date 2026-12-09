@@ -9,39 +9,25 @@ use crate::error;
 use super::from_pyobject;
 
 rapidquery_macros::pyclass_dispatch! {
+    #[module = "rapidquery.expr"]
     #[derive(Debug)]
-    "rapidquery.expr.Expr" PyExpr(expr::Expr),
-
-    #[derive(Debug)]
-    "rapidquery.expr.Ident" PyIdent => expr::ExprData::Ident(deref expr::Ident),
-    #[derive(Debug)]
-    "rapidquery.expr.Value" PyValue => expr::ExprData::Value(deref expr::Value),
-    #[derive(Debug)]
-    "rapidquery.expr.Tuple" PyTuple => expr::ExprData::Tuple(deref expr::Tuple),
-    #[derive(Debug)]
-    "rapidquery.expr.Unary" PyUnary => expr::ExprData::Unary(deref expr::Unary),
-    #[derive(Debug)]
-    "rapidquery.expr.Binary" PyBinary => expr::ExprData::Binary(deref expr::Binary),
-    #[derive(Debug)]
-    "rapidquery.expr.Function" PyFunction => expr::ExprData::Function(deref expr::Function),
-    #[derive(Debug)]
-    "rapidquery.expr.IsEqual" PyIsEqual => expr::ExprData::IsEqual(deref expr::IsEqual),
-    #[derive(Debug)]
-    "rapidquery.expr.IsDistinctFrom" PyIsDistinctFrom => expr::ExprData::IsDistinctFrom(deref expr::IsDistinctFrom),
-    #[derive(Debug)]
-    "rapidquery.expr.IsIn" PyIsIn => expr::ExprData::IsIn(deref expr::IsIn),
-    #[derive(Debug)]
-    "rapidquery.expr.Cast" PyCast => expr::ExprData::Cast(deref expr::Cast),
-    #[derive(Debug)]
-    "rapidquery.expr.Between" PyBetween => expr::ExprData::Between(deref expr::Between),
-    #[derive(Debug)]
-    "rapidquery.expr.Trim" PyTrim => expr::ExprData::Trim(deref expr::Trim),
-    #[derive(Debug)]
-    "rapidquery.expr.Case" PyCase => expr::ExprData::Case(deref expr::Case),
-    #[derive(Debug)]
-    "rapidquery.expr.Like" PyLike => expr::ExprData::Like(deref expr::Like),
-    #[derive(Debug)]
-    "rapidquery.expr.Custom" PyCustom => expr::ExprData::Custom(deref expr::Custom),
+    pub struct PyExpr(expr::Expr as deref expr::ExprData) {
+        PyIdent => Ident(expr::Ident),
+        PyValue => Value(expr::Value),
+        PyTuple => Tuple(expr::Tuple),
+        PyUnary => Unary(expr::Unary),
+        PyBinary => Binary(expr::Binary),
+        PyFunction => Function(expr::Function),
+        PyIsEqual => IsEqual(expr::IsEqual),
+        PyIsDistinctFrom => IsDistinctFrom(expr::IsDistinctFrom),
+        PyIsIn => IsIn(expr::IsIn),
+        PyCast => Cast(expr::Cast),
+        PyBetween => Between(expr::Between),
+        PyTrim => Trim(expr::Trim),
+        PyCase => Case(expr::Case),
+        PyLike => Like(expr::Like),
+        PyCustom => Custom(expr::Custom),
+    }
 }
 
 /// Identifier body written with no quote characters.
@@ -98,8 +84,7 @@ impl PyIdent {
             }
         };
 
-        let parent = expr::Expr::new(ident);
-        Ok(pyo3::PyClassInitializer::from(PyExpr::from(parent)).add_subclass(PyIdent))
+        Ok(Self::init(ident))
     }
 
     fn __len__(slf: pyo3::PyRef<'_, Self>) -> usize {
@@ -203,8 +188,7 @@ impl PyValue {
                 None => inner,
             };
 
-            let parent = PyExpr(expr::Expr::new(value));
-            return Ok(pyo3::PyClassInitializer::from(parent).add_subclass(PyValue));
+            return Ok(Self::init(value));
         }
 
         let value = match serializer {
@@ -215,8 +199,7 @@ impl PyValue {
             }
         };
 
-        let parent = PyExpr(expr::Expr::new(value));
-        Ok(pyo3::PyClassInitializer::from(parent).add_subclass(PyValue))
+        Ok(Self::init(value))
     }
 
     /// The wrapped Python object.
@@ -244,8 +227,7 @@ impl PyTuple {
             exprs.push(item.extract::<from_pyobject::IntoExpr>()?.0);
         }
 
-        let parent = expr::Expr::new(expr::Tuple(exprs));
-        Ok(pyo3::PyClassInitializer::from(PyExpr(parent)).add_subclass(Self))
+        Ok(Self::init(expr::Tuple(exprs)))
     }
 
     fn get_items(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<pyo3::Bound<'_, pyo3::PyAny>> {
@@ -273,7 +255,7 @@ impl PyUnary {
         expr: from_pyobject::IntoExpr,
     ) -> error::Result<pyo3::PyClassInitializer<Self>> {
         let val = expr::Unary { operator: operator.0, expr: expr.0 };
-        Ok(pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self))
+        Ok(Self::init(val))
     }
 
     fn get_operator(slf: pyo3::PyRef<'_, Self>) -> &'static str {
@@ -299,7 +281,7 @@ impl PyBinary {
             operator: expr::BinaryOperator::from(operator),
             right: right.0,
         };
-        pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self)
+        Self::init(val)
     }
 
     // Similar to SQLAlchemy BinaryExpression.__bool__
@@ -352,7 +334,7 @@ impl PyFunction {
             filter: None,
             null_treatment: None,
         };
-        Ok(pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self))
+        Ok(Self::init(val))
     }
 
     /// Return a copy whose filter predicate is `predicate`.
@@ -425,7 +407,7 @@ impl PyIsEqual {
     ) -> error::Result<pyo3::PyClassInitializer<Self>> {
         let val = expr::IsEqual { expr: expr.0, negated, kind: kind.0 };
 
-        Ok(pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self))
+        Ok(Self::init(val))
     }
 
     fn get_expr(slf: pyo3::PyRef<'_, Self>) -> expr::Expr {
@@ -451,7 +433,7 @@ impl PyIsDistinctFrom {
         negated: bool,
     ) -> pyo3::PyClassInitializer<Self> {
         let val = expr::IsDistinctFrom { left: left.0, right: right.0, negated };
-        pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self)
+        Self::init(val)
     }
 
     fn get_left(slf: pyo3::PyRef<'_, Self>) -> expr::Expr {
@@ -477,7 +459,7 @@ impl PyIsIn {
         negated: bool,
     ) -> pyo3::PyClassInitializer<Self> {
         let val = expr::IsIn { expr: expr.0, list: list.0, negated };
-        pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self)
+        Self::init(val)
     }
 
     fn get_expr(slf: pyo3::PyRef<'_, Self>) -> expr::Expr {
@@ -502,7 +484,7 @@ impl PyCast {
         data_type_name: from_pyobject::IntoDataType,
     ) -> pyo3::PyClassInitializer<Self> {
         let val = expr::Cast { expr: expr.0, data_type_name: data_type_name.0 };
-        pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self)
+        Self::init(val)
     }
 
     fn get_expr(slf: pyo3::PyRef<'_, Self>) -> expr::Expr {
@@ -525,7 +507,7 @@ impl PyBetween {
         negated: bool,
     ) -> pyo3::PyClassInitializer<Self> {
         let val = expr::Between { expr: expr.0, low: low.0, high: high.0, negated };
-        pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self)
+        Self::init(val)
     }
 
     fn get_expr(slf: pyo3::PyRef<'_, Self>) -> expr::Expr {
@@ -557,7 +539,7 @@ impl PyTrim {
         let val =
             expr::Trim { expr: expr.0, where_: r#where.0, characters: characters.map(|x| x.0) };
 
-        Ok(pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self))
+        Ok(Self::init(val))
     }
 
     fn get_expr(slf: pyo3::PyRef<'_, Self>) -> expr::Expr {
@@ -579,7 +561,7 @@ impl PyCase {
     #[pyo3(signature = (operand = None, /))]
     fn __new__(operand: Option<from_pyobject::IntoExpr>) -> pyo3::PyClassInitializer<Self> {
         let val = expr::Case { operand: operand.map(|x| x.0), when: vec![], else_: None };
-        pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self)
+        Self::init(val)
     }
 
     fn when(
@@ -658,7 +640,7 @@ impl PyLike {
             pattern: normalize_like_pattern(pattern.0)?,
             escape,
         };
-        Ok(pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self))
+        Ok(Self::init(val))
     }
 
     fn get_expr(slf: pyo3::PyRef<'_, Self>) -> expr::Expr {
@@ -714,7 +696,7 @@ impl PyCustom {
         }
 
         let val = expr::Custom { sql: sql.into(), args: extracted };
-        Ok(pyo3::PyClassInitializer::from(PyExpr(expr::Expr::new(val))).add_subclass(Self))
+        Ok(Self::init(val))
     }
 
     fn get_sql(slf: pyo3::PyRef<'_, Self>) -> String {
@@ -1222,50 +1204,5 @@ impl PyExpr {
         use crate::traits::PythonRepr;
 
         slf.0.python_repr(slf.py()).map(|x| x.into_string())
-    }
-}
-
-macro_rules! map_into_pyobject {
-    (
-        $self:expr,
-        $py:expr,
-        $($name:ident => $type:path,)+
-    ) => {
-        match $self.as_ref() {
-            $(
-                expr::ExprData::$name(..) => pyo3::Bound::new(
-                    $py,
-                    pyo3::PyClassInitializer::from(PyExpr($self)).add_subclass($type),
-                ).map(pyo3::Bound::into_any),
-            )+
-        }
-    };
-}
-
-impl<'py> pyo3::IntoPyObject<'py> for expr::Expr {
-    type Target = pyo3::PyAny;
-    type Output = pyo3::Bound<'py, Self::Target>;
-    type Error = pyo3::PyErr;
-
-    fn into_pyobject(self, py: pyo3::prelude::Python<'py>) -> Result<Self::Output, Self::Error> {
-        map_into_pyobject!(
-            self,
-            py,
-            Ident => PyIdent,
-            Value => PyValue,
-            Tuple => PyTuple,
-            Unary => PyUnary,
-            Binary => PyBinary,
-            Function => PyFunction,
-            IsEqual => PyIsEqual,
-            IsDistinctFrom => PyIsDistinctFrom,
-            IsIn => PyIsIn,
-            Cast => PyCast,
-            Between => PyBetween,
-            Trim => PyTrim,
-            Case => PyCase,
-            Like => PyLike,
-            Custom => PyCustom,
-        )
     }
 }

@@ -3,17 +3,17 @@
 //! - [`pyclass`]: Attribute macro wrapping `#[pyo3::pyclass]` with a required `"module.Class"`
 //!   path (and `gil_used = false` support).
 //!
-//! - [`pyclass_dispatch!`]: Generates a parent `#[pyclass]` enum wrapper plus concrete Python subclasses
-//!   for each enum variant.
+//! - [`pyclass_dispatch!`]: Generates a parent `#[pyclass]` enum wrapper, concrete Python
+//!   subclasses for each variant, `init`/`to_inner` helpers, and `pyo3::IntoPyObject`.
 //!
-//! - [`cust_protocol!`]: Fast CPython attribute-protocol check.
+//! - [`py_protocol!`]: Fast CPython attribute-protocol lookup with `match`-style dispatch.
 //!
 //! - [`define_options`]: Attribute macro generating fieldless `enum` and `bitflags` helper types inline.
 
 use proc_macro::TokenStream;
 
-mod cust_protocol;
 mod define_options;
+mod py_protocol;
 mod pyclass;
 mod pyclass_dispatch;
 
@@ -36,29 +36,28 @@ pub fn pyclass(attr: TokenStream, item: TokenStream) -> TokenStream {
     }
 }
 
-/// Defines a pyo3 class with `subclass`, and generates its children as empty structs. Also each struct
-/// will have `inner(slf: pyo3::PyRef<'_, Self>) -> variant` method.
+/// Generates a parent `#[pyclass]` enum wrapper, concrete Python subclasses for each
+/// variant, `init`/`to_inner` helpers, and `pyo3::IntoPyObject` for the wrapped type.
 ///
 /// ```ignore
 /// pyclass_dispatch! {
-///     // `generic` means mark class as generic
-///     generic "foo.Enum" PyEnum(Enum),
-///
-///     // `new` means implement a simple __new__ method.
-///     new "foo.Integer" PyInteger => Integer,
-///     "foo.Float" PyFloat => Float,
+///     #[module = "foo"]
+///     #[derive(Debug, Clone)]
+///     #[pyo3(generic)]
+///     pub struct PyEnum(Enum) {
+///         new PyInteger => Integer,
+///         PyFloat => Float(f64),
+///     }
 /// }
 /// ```
 ///
 /// ```ignore
 /// pyclass_dispatch! {
-///     // `generic` means mark class as generic
-///     generic "foo.Enum" PyEnum(Arc<Enum>),
-///
-///     // `new` means implement a simple __new__ method.
-///     // Note that `IntegerType` must have implemented `Default` to generate `new` method.
-///     // `deref` means we should deref the `Arc<Enum>` to access `Enum`.
-///     new "foo.Integer" PyInteger => Integer(deref IntegerType),
+///     #[module = "foo"]
+///     #[derive(Debug)]
+///     pub struct PyWrapper(ArcWrapper as deref Enum) {
+///         new PyInteger => Integer(IntegerType),
+///     }
 /// }
 /// ```
 #[proc_macro]
@@ -69,44 +68,28 @@ pub fn pyclass_dispatch(input: TokenStream) -> TokenStream {
     }
 }
 
-/// Builds a customization protocol checking.
+/// Performs a fast CPython attribute-protocol check using `match`-style syntax.
 ///
-/// Note: you can access to attribute result using `protocol` variable.
+/// The `Some(p) if cond` arm runs when the attribute exists and `cond` holds,
+/// `Some(p)` runs when the attribute exists and `cond` fails, and an optional
+/// `None` arm runs when the attribute is absent (defaulting to a no-op).
+/// Non-`AttributeError` exceptions propagate immediately via `return Err(...)`.
 ///
-/// For example:
 /// ```ignore
-/// rapidquery_macros::cust_protocol! {
-///     if let Some(protocol) = obj.__serializer__
-///         && /* condition */
-///     {
-///         /* OK */
-///     } else {
-///         /* ERR */
-///     }
-/// }
-/// ```
-///
-/// becomes:
-/// ```ignore
-/// unsafe {
-///     const PROTOCOL: &'static std::ffi::CStr = c"__serializer__";
-///
-///     let result = {
-///         // Uses pyo3::ffi to get attribute
-///     };
-///
-///     if let Some(protocol) = result {
-///         if /* condition */ {
+/// rapidquery_macros::py_protocol! {
+///     match obj.__serializer__ {
+///         Some(protocol) if /* condition */ => {
 ///             /* OK */
-///         } else {
-///             /* ERR */
+///         }
+///         Some(protocol) => {
+///             /* type mismatch */
 ///         }
 ///     }
 /// }
 /// ```
 #[proc_macro]
-pub fn cust_protocol(input: TokenStream) -> TokenStream {
-    match cust_protocol::expand(input.into()) {
+pub fn py_protocol(input: TokenStream) -> TokenStream {
+    match py_protocol::expand(input.into()) {
         Ok(tokens) => tokens.into(),
         Err(err) => err.to_compile_error().into(),
     }

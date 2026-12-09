@@ -716,6 +716,13 @@ impl Expr {
     }
 }
 
+impl From<ExprData> for Expr {
+    #[inline(always)]
+    fn from(value: ExprData) -> Self {
+        Self::new(value)
+    }
+}
+
 impl AsRef<ExprData> for Expr {
     fn as_ref(&self) -> &ExprData {
         self.0.as_ref()

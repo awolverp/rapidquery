@@ -76,19 +76,20 @@ impl<'a, 'py> pyo3::FromPyObject<'a, 'py> for IntoDataType {
             }
         }
 
-        rapidquery_macros::cust_protocol! {
-            if let Some(protocol) = obj.__data_type__
-                && pyo3::ffi::PyUnicode_CheckExact(protocol.as_ptr()) == 1
-            {
-                let buf = pyutils::borrow_py_str_buffer(protocol.py(), protocol.as_ptr())?;
-                return Ok(Self(ast::data_type::DataType::from(buf)));
-            } else {
-                return Err(protocol_type_mismatch(
-                    protocol.py(),
-                    protocol.as_ptr(),
-                    "__data_type__",
-                    "str",
-                ));
+        rapidquery_macros::py_protocol! {
+            match obj.__data_type__ {
+                Some(protocol) if pyo3::ffi::PyUnicode_CheckExact(protocol.as_ptr()) == 1 => {
+                    let buf = pyutils::borrow_py_str_buffer(protocol.py(), protocol.as_ptr())?;
+                    return Ok(Self(ast::data_type::DataType::from(buf)));
+                }
+                Some(protocol) => {
+                    return Err(protocol_type_mismatch(
+                        protocol.py(),
+                        protocol.as_ptr(),
+                        "__data_type__",
+                        "str",
+                    ));
+                }
             }
         }
 
@@ -183,19 +184,22 @@ fn extract_expr(
         }
     }
 
-    rapidquery_macros::cust_protocol! {
-        if let Some(protocol) = obj.__expr__
-            && crate::typeref::check(protocol.as_ptr(), crate::typeref::EXPR_TYPE)
-        {
-            let expr = protocol.cast_into_unchecked::<super::expr::PyExpr>();
-            return Ok(expr.get().as_ref().clone());
-        } else {
-            return Err(protocol_type_mismatch(
-                protocol.py(),
-                protocol.as_ptr(),
-                "__expr__",
-                "Expr",
-            ));
+    rapidquery_macros::py_protocol! {
+        match obj.__expr__ {
+            Some(protocol)
+                if crate::typeref::check(protocol.as_ptr(), crate::typeref::EXPR_TYPE) =>
+            {
+                let expr = protocol.cast_into_unchecked::<super::expr::PyExpr>();
+                return Ok(expr.get().as_ref().clone());
+            }
+            Some(protocol) => {
+                return Err(protocol_type_mismatch(
+                    protocol.py(),
+                    protocol.as_ptr(),
+                    "__expr__",
+                    "Expr",
+                ));
+            }
         }
     }
 
@@ -248,25 +252,28 @@ pub fn extract_ident_argument(
         }
     }
 
-    rapidquery_macros::cust_protocol! {
-        if let Some(protocol) = obj.__ident__
-            && crate::typeref::check(protocol.as_ptr(), crate::typeref::IDENT_TYPE)
-        {
-            let expr = protocol.cast_into_unchecked::<super::expr::PyExpr>();
+    rapidquery_macros::py_protocol! {
+        match obj.__ident__ {
+            Some(protocol)
+                if crate::typeref::check(protocol.as_ptr(), crate::typeref::IDENT_TYPE) =>
+            {
+                let expr = protocol.cast_into_unchecked::<super::expr::PyExpr>();
 
-            match expr.get().as_ref().as_ref() {
-                ast::expr::ExprData::Ident(ident) => {
-                    return Ok(ExtractedIdentArgument::Ident(ident.clone()));
+                match expr.get().as_ref().as_ref() {
+                    ast::expr::ExprData::Ident(ident) => {
+                        return Ok(ExtractedIdentArgument::Ident(ident.clone()));
+                    }
+                    _ => std::hint::unreachable_unchecked(),
                 }
-                _ => std::hint::unreachable_unchecked(),
             }
-        } else {
-            return Err(protocol_type_mismatch(
-                protocol.py(),
-                protocol.as_ptr(),
-                "__ident__",
-                "Ident",
-            ));
+            Some(protocol) => {
+                return Err(protocol_type_mismatch(
+                    protocol.py(),
+                    protocol.as_ptr(),
+                    "__ident__",
+                    "Ident",
+                ));
+            }
         }
     }
 
@@ -412,19 +419,22 @@ pub(super) fn infer_value_serializer(
         // TODO: support enum.IntEnum, enum.StrEnum
     }
 
-    rapidquery_macros::cust_protocol! {
-        if let Some(protocol) = bound.__serializer__
-            && crate::typeref::check(protocol.as_ptr(), crate::typeref::SERIALIZER_TYPE)
-        {
-            let expr = protocol.cast_into_unchecked::<super::serializers::PySerializer>();
-            return Ok(expr.get().as_ref().clone());
-        } else {
-            return Err(protocol_type_mismatch(
-                protocol.py(),
-                protocol.as_ptr(),
-                "__serializer__",
-                "Serializer",
-            ));
+    rapidquery_macros::py_protocol! {
+        match bound.__serializer__ {
+            Some(protocol)
+                if crate::typeref::check(protocol.as_ptr(), crate::typeref::SERIALIZER_TYPE) =>
+            {
+                let expr = protocol.cast_into_unchecked::<super::serializers::PySerializer>();
+                return Ok(expr.get().as_ref().clone());
+            }
+            Some(protocol) => {
+                return Err(protocol_type_mismatch(
+                    protocol.py(),
+                    protocol.as_ptr(),
+                    "__serializer__",
+                    "Serializer",
+                ));
+            }
         }
     }
 

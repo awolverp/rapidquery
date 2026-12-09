@@ -188,7 +188,7 @@ class TestFunction:
         oracle = dialects.Oracle()
 
         with pytest.raises(TypeError):
-            expr.Function(1)  # pyright: ignore[reportArgumentType]
+            expr.Function(1)  # ty: ignore[invalid-argument-type]
 
         with pytest.raises(ValueError, match="empty"):
             expr.Function("")
@@ -774,7 +774,7 @@ class TestExprMethods:
         assert name.bit_not().get_operator() == "~"
 
         with pytest.raises(TypeError):
-            ~name  # pyright: ignore[reportUnusedExpression,reportOperatorIssue]
+            ~name  # ty: ignore
 
         # ``*`` binds tighter than ``+``, so the sum is parenthesized.
         assert ((name + 1) * 2).to_sql(dialects.PostgreSQL()) == '("name" + 1) * 2'
@@ -799,7 +799,7 @@ class TestExprMethods:
         assert name.is_(True).to_sql(pg) == '"name" IS TRUE'
 
         with pytest.raises(TypeError):
-            name.is_(1)  # pyright: ignore[reportArgumentType]
+            name.is_(1)  # ty: ignore
 
         with pytest.raises(ValueError, match="invalid value"):
             name.is_("MAYBE")

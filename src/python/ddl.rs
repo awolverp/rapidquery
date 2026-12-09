@@ -43,17 +43,14 @@ pub struct PyDropIndex(pub(super) ddl::DropIndex);
 pub struct PyColumn(pub(super) ddl::Column);
 
 rapidquery_macros::pyclass_dispatch! {
+    #[module = "rapidquery.ddl"]
     #[derive(Debug)]
-    "rapidquery.ddl.Constraint" PyConstraint(ddl::Constraint),
-
-    #[derive(Debug)]
-    "rapidquery.ddl.UniqueConstraint" PyUniqueConstraint => ddl::Constraint::Unique(ddl::UniqueConstraint),
-    #[derive(Debug)]
-    "rapidquery.ddl.PrimaryKeyConstraint" PyPrimaryKeyConstraint => ddl::Constraint::PrimaryKey(ddl::PrimaryKeyConstraint),
-    #[derive(Debug)]
-    "rapidquery.ddl.ForeignKeyConstraint" PyForeignKeyConstraint => ddl::Constraint::ForeignKey(ddl::ForeignKeyConstraint),
-    #[derive(Debug)]
-    "rapidquery.ddl.CheckConstraint" PyCheckConstraint => ddl::Constraint::Check(ddl::CheckConstraint),
+    pub struct PyConstraint(ddl::Constraint) {
+        PyUniqueConstraint => Unique(ddl::UniqueConstraint),
+        PyPrimaryKeyConstraint => PrimaryKey(ddl::PrimaryKeyConstraint),
+        PyForeignKeyConstraint => ForeignKey(ddl::ForeignKeyConstraint),
+        PyCheckConstraint => Check(ddl::CheckConstraint),
+    }
 }
 
 /// Represents a `CREATE TABLE` statement. Wraps [`CreateTable`](struct@crate::ast::ddl::CreateTable).
@@ -719,8 +716,7 @@ impl PyUniqueConstraint {
             columns: collect_constraint_columns(columns)?,
         };
 
-        Ok(pyo3::PyClassInitializer::from(PyConstraint(ddl::Constraint::Unique(inner)))
-            .add_subclass(Self))
+        Ok(Self::init(inner))
     }
 
     #[getter]
@@ -742,8 +738,7 @@ impl PyPrimaryKeyConstraint {
             columns: collect_constraint_columns(columns)?,
         };
 
-        Ok(pyo3::PyClassInitializer::from(PyConstraint(ddl::Constraint::PrimaryKey(inner)))
-            .add_subclass(Self))
+        Ok(Self::init(inner))
     }
 
     #[getter]
@@ -780,8 +775,7 @@ impl PyForeignKeyConstraint {
             on_update: on_update.map(|x| x.0),
         };
 
-        Ok(pyo3::PyClassInitializer::from(PyConstraint(ddl::Constraint::ForeignKey(inner)))
-            .add_subclass(Self))
+        Ok(Self::init(inner))
     }
 
     #[getter]
@@ -825,46 +819,12 @@ impl PyCheckConstraint {
             expression: expression.0,
         };
 
-        Ok(pyo3::PyClassInitializer::from(PyConstraint(ddl::Constraint::Check(inner)))
-            .add_subclass(Self))
+        Ok(Self::init(inner))
     }
 
     #[getter]
     fn expression(slf: pyo3::PyRef<'_, Self>) -> expr::Expr {
         Self::to_inner(&slf).expression.clone()
-    }
-}
-
-impl<'py> pyo3::IntoPyObject<'py> for ddl::Constraint {
-    type Target = pyo3::PyAny;
-    type Output = pyo3::Bound<'py, Self::Target>;
-    type Error = pyo3::PyErr;
-
-    fn into_pyobject(self, py: pyo3::Python<'py>) -> Result<Self::Output, Self::Error> {
-        match &self {
-            Self::Unique(..) => pyo3::Bound::new(
-                py,
-                pyo3::PyClassInitializer::from(PyConstraint(self)).add_subclass(PyUniqueConstraint),
-            )
-            .map(pyo3::Bound::into_any),
-            Self::PrimaryKey(..) => pyo3::Bound::new(
-                py,
-                pyo3::PyClassInitializer::from(PyConstraint(self))
-                    .add_subclass(PyPrimaryKeyConstraint),
-            )
-            .map(pyo3::Bound::into_any),
-            Self::ForeignKey(..) => pyo3::Bound::new(
-                py,
-                pyo3::PyClassInitializer::from(PyConstraint(self))
-                    .add_subclass(PyForeignKeyConstraint),
-            )
-            .map(pyo3::Bound::into_any),
-            Self::Check(..) => pyo3::Bound::new(
-                py,
-                pyo3::PyClassInitializer::from(PyConstraint(self)).add_subclass(PyCheckConstraint),
-            )
-            .map(pyo3::Bound::into_any),
-        }
     }
 }
 

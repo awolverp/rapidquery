@@ -45,7 +45,7 @@ class TestIdentConstruction:
 
     def test_rejects_non_ident_argument(self):
         with pytest.raises(TypeError):
-            _ = Ident(1)  # pyright: ignore
+            Ident(1)  # ty: ignore
 
     def test_flattens_nested_ident(self):
         ident = Ident(Ident("t"), "id")
@@ -170,4 +170,4 @@ class TestIdentProtocol:
             __ident__ = "A"
 
         with pytest.raises(TypeError):
-            _ = Ident(Unk())  # pyright: ignore[reportArgumentType]
+            Ident(Unk())  # ty: ignore
