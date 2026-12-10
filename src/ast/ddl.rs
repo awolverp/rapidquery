@@ -495,12 +495,22 @@ pub struct AlterTableAddColumn {
     pub column: Box<Column>,
 }
 
+impl AlterTableAddColumn {
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        if self.table_name != other.table_name {
+            return Ok(false);
+        }
+        self.column.python_eq(py, &other.column)
+    }
+}
+
 /// Represents a `ALTER TABLE ... DROP COLUMN` statement.
 ///
 /// ```ignore
 /// ALTER TABLE <table_name> DROP COLUMN <name>
 /// ```
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AlterTableDropColumn {
     /// Table name
     pub table_name: expr::Ident,
@@ -513,7 +523,7 @@ pub struct AlterTableDropColumn {
 /// ```ignore
 /// ALTER TABLE <table_name> RENAME TO <name>
 /// ```
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AlterTableRenameTable {
     /// Table name
     pub table_name: expr::Ident,
@@ -526,7 +536,7 @@ pub struct AlterTableRenameTable {
 /// ```ignore
 /// ALTER TABLE <table_name> RENAME COLUMN <from_name> to <to_name>
 /// ```
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AlterTableRenameColumn {
     /// Table name
     pub table_name: expr::Ident,
@@ -549,12 +559,22 @@ pub struct AlterTableAddConstraint {
     pub constraint: Box<Constraint>,
 }
 
+impl AlterTableAddConstraint {
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        if self.table_name != other.table_name {
+            return Ok(false);
+        }
+        self.constraint.python_eq(py, &other.constraint)
+    }
+}
+
 /// Represents a `ALTER TABLE ... DROP CONSTRAINT` statement.
 ///
 /// ```ignore
 /// ALTER TABLE <table_name> DROP CONSTRAINT <name>
 /// ```
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AlterTableDropConstraint {
     /// Table name
     pub table_name: expr::Ident,
@@ -563,11 +583,46 @@ pub struct AlterTableDropConstraint {
 }
 
 /// Represents a `ALTER TABLE` statement.
+#[derive(Debug, Clone)]
 pub enum AlterTable {
+    /// `ALTER TABLE ... ADD COLUMN`.
     AddColumn(AlterTableAddColumn),
+    /// `ALTER TABLE ... DROP COLUMN`.
     DropColumn(AlterTableDropColumn),
+    /// `ALTER TABLE ... RENAME COLUMN`.
     RenameColumn(AlterTableRenameColumn),
+    /// `ALTER TABLE ... RENAME TO`.
     RenameTable(AlterTableRenameTable),
+    /// `ALTER TABLE ... ADD CONSTRAINT`.
     AddConstraint(AlterTableAddConstraint),
+    /// `ALTER TABLE ... DROP CONSTRAINT`.
     DropConstraint(AlterTableDropConstraint),
+}
+
+impl AlterTable {
+    /// Target table identifier.
+    #[inline]
+    pub fn table_name(&self) -> &expr::Ident {
+        match self {
+            Self::AddColumn(c) => &c.table_name,
+            Self::DropColumn(c) => &c.table_name,
+            Self::RenameColumn(c) => &c.table_name,
+            Self::RenameTable(c) => &c.table_name,
+            Self::AddConstraint(c) => &c.table_name,
+            Self::DropConstraint(c) => &c.table_name,
+        }
+    }
+
+    /// Performs Python `==`.
+    pub fn python_eq(&self, py: pyo3::Python<'_>, other: &Self) -> pyo3::PyResult<bool> {
+        match (self, other) {
+            (Self::AddColumn(a), Self::AddColumn(b)) => a.python_eq(py, b),
+            (Self::DropColumn(a), Self::DropColumn(b)) => Ok(a == b),
+            (Self::RenameColumn(a), Self::RenameColumn(b)) => Ok(a == b),
+            (Self::RenameTable(a), Self::RenameTable(b)) => Ok(a == b),
+            (Self::AddConstraint(a), Self::AddConstraint(b)) => a.python_eq(py, b),
+            (Self::DropConstraint(a), Self::DropConstraint(b)) => Ok(a == b),
+            _ => Ok(false),
+        }
+    }
 }

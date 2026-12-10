@@ -22,6 +22,7 @@ struct ParsedAttrs {
 struct ParentPyClass {
     vis: syn::Visibility,
     attrs: ParsedAttrs,
+    extends: Option<syn::Path>,
     py_name: String,
     py_module: String,
     struct_name: syn::Ident,
@@ -165,6 +166,26 @@ fn resolve_py_qualname(
     Ok((module, stripped.to_owned()))
 }
 
+fn extract_extends(pyo3_args: &[syn::Meta]) -> syn::Result<Option<syn::Path>> {
+    let mut extends: Option<syn::Path> = None;
+    for meta in pyo3_args {
+        if meta.path().is_ident("extends") {
+            let nv = meta.require_name_value()?;
+            let syn::Expr::Path(expr_path) = &nv.value else {
+                return Err(syn::Error::new(
+                    nv.value.span(),
+                    "expected type path in `#[pyo3(extends = ...)]`",
+                ));
+            };
+            if extends.is_some() {
+                return Err(syn::Error::new(meta.span(), "duplicate `extends` argument"));
+            }
+            extends = Some(expr_path.path.clone());
+        }
+    }
+    Ok(extends)
+}
+
 impl Parse for PyClassDispatchInput {
     fn parse(input: ParseStream) -> syn::Result<Self> {
         let raw_attrs = input.call(syn::Attribute::parse_outer)?;
@@ -197,9 +218,11 @@ impl Parse for PyClassDispatchInput {
             None,
         )?;
 
+        let extends = extract_extends(&parent_attrs.pyo3_args)?;
         let parent = ParentPyClass {
             vis,
             attrs: parent_attrs,
+            extends,
             py_name,
             py_module: py_module.clone(),
             struct_name,
@@ -270,6 +293,20 @@ fn qualify_variant(variant: &syn::Path, enum_path: &syn::Path) -> syn::Path {
     }
 }
 
+fn parent_initializer(parent: &ParentPyClass, parent_expr: TokenStream) -> TokenStream {
+    let parent_name = &parent.struct_name;
+    if let Some(base) = &parent.extends {
+        quote! {
+            pyo3::PyClassInitializer::from(<#base as Default>::default())
+                .add_subclass(#parent_name(#parent_expr))
+        }
+    } else {
+        quote! {
+            pyo3::PyClassInitializer::from(#parent_name(#parent_expr))
+        }
+    }
+}
+
 impl ParentPyClass {
     fn generate(&self, children: &[ChildPyClass]) -> TokenStream {
         let module_lit = syn::LitStr::new(&self.py_module, Span::call_site());
@@ -289,6 +326,7 @@ impl ParentPyClass {
             quote! { &self }
         };
 
+        let init_parent = parent_initializer(self, quote! { self });
         let into_py_arms = children.iter().map(|child| {
             let child_name = &child.struct_name;
             let full_variant = qualify_variant(&child.variant, enum_path);
@@ -300,7 +338,7 @@ impl ParentPyClass {
             quote! {
                 #pat => pyo3::Bound::new(
                     py,
-                    pyo3::PyClassInitializer::from(#struct_name(self)).add_subclass(#child_name),
+                    #init_parent.add_subclass(#child_name),
                 ).map(pyo3::Bound::into_any),
             }
         });
@@ -386,6 +424,7 @@ impl ChildPyClass {
             #vis struct #struct_name;
         };
 
+        let init_parent = parent_initializer(parent, quote! { parent });
         let helpers = if let Some(payload_ty) = &self.variant_payload {
             let as_super = if parent.deref_enum.is_some() {
                 quote! { &*slf.as_super().0 }
@@ -408,7 +447,7 @@ impl ChildPyClass {
                     #[inline]
                     fn init(inner: #payload_ty) -> pyo3::PyClassInitializer<Self> {
                         let parent: #inner_type = #full_variant(inner).into();
-                        pyo3::PyClassInitializer::from(#parent_name(parent)).add_subclass(Self)
+                        #init_parent.add_subclass(Self)
                     }
                 }
             }
@@ -419,7 +458,7 @@ impl ChildPyClass {
                     #[inline]
                     fn init() -> pyo3::PyClassInitializer<Self> {
                         let parent: #inner_type = #full_variant.into();
-                        pyo3::PyClassInitializer::from(#parent_name(parent)).add_subclass(Self)
+                        #init_parent.add_subclass(Self)
                     }
                 }
             }

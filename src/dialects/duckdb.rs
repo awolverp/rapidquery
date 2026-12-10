@@ -41,6 +41,13 @@ const CONFIG: abc::Config = abc::Config {
         features: abc::ColumnFeatureFlags::GENERATED,
     },
     referential_action: false,
+    alter_table_features: abc::AlterTableFeatures {
+        add_column_keyword: true,
+        rename_syntax: abc::AlterTableRenameSyntax::Standard,
+        add_constraints: abc::AlterTableConstraintFlags::PRIMARY_KEY
+            .union(abc::AlterTableConstraintFlags::UNIQUE),
+        drop_constraint: false,
+    },
 };
 
 impl abc::DialectExt for DuckDB {
