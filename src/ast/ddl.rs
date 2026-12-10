@@ -481,3 +481,93 @@ impl CreateTable {
         Ok(true)
     }
 }
+
+/// Represents a `ALTER TABLE ... ADD COLUMN` statement.
+///
+/// ```ignore
+/// ALTER TABLE <table_name> ADD COLUMN <column>
+/// ```
+#[derive(Debug, Clone)]
+pub struct AlterTableAddColumn {
+    /// Table name
+    pub table_name: expr::Ident,
+    /// Column definition, boxed to reduce memory size
+    pub column: Box<Column>,
+}
+
+/// Represents a `ALTER TABLE ... DROP COLUMN` statement.
+///
+/// ```ignore
+/// ALTER TABLE <table_name> DROP COLUMN <name>
+/// ```
+#[derive(Debug, Clone)]
+pub struct AlterTableDropColumn {
+    /// Table name
+    pub table_name: expr::Ident,
+    /// Column name to drop
+    pub name: arcstr::ArcStr,
+}
+
+/// Represents a `ALTER TABLE ... RENAME TO` statement.
+///
+/// ```ignore
+/// ALTER TABLE <table_name> RENAME TO <name>
+/// ```
+#[derive(Debug, Clone)]
+pub struct AlterTableRenameTable {
+    /// Table name
+    pub table_name: expr::Ident,
+    /// The new name
+    pub name: arcstr::ArcStr,
+}
+
+/// Represents a `ALTER TABLE ... RENAME COLUMN` statement.
+///
+/// ```ignore
+/// ALTER TABLE <table_name> RENAME COLUMN <from_name> to <to_name>
+/// ```
+#[derive(Debug, Clone)]
+pub struct AlterTableRenameColumn {
+    /// Table name
+    pub table_name: expr::Ident,
+    /// The column name we want to change
+    pub from_name: arcstr::ArcStr,
+    /// The new name for column
+    pub to_name: arcstr::ArcStr,
+}
+
+/// Represents a `ALTER TABLE ... ADD CONSTRAINT` statement.
+///
+/// ```ignore
+/// ALTER TABLE <table_name> ADD CONSTRAINT <constraint>
+/// ```
+#[derive(Debug, Clone)]
+pub struct AlterTableAddConstraint {
+    /// Table name
+    pub table_name: expr::Ident,
+    /// Constraint definition, boxed to reduce memory size
+    pub constraint: Box<Constraint>,
+}
+
+/// Represents a `ALTER TABLE ... DROP CONSTRAINT` statement.
+///
+/// ```ignore
+/// ALTER TABLE <table_name> DROP CONSTRAINT <name>
+/// ```
+#[derive(Debug, Clone)]
+pub struct AlterTableDropConstraint {
+    /// Table name
+    pub table_name: expr::Ident,
+    /// The constraint we want to drop
+    pub name: arcstr::ArcStr,
+}
+
+/// Represents a `ALTER TABLE` statement.
+pub enum AlterTable {
+    AddColumn(AlterTableAddColumn),
+    DropColumn(AlterTableDropColumn),
+    RenameColumn(AlterTableRenameColumn),
+    RenameTable(AlterTableRenameTable),
+    AddConstraint(AlterTableAddConstraint),
+    DropConstraint(AlterTableDropConstraint),
+}
