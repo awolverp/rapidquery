@@ -1,0 +1,668 @@
+use crate::ast::ddl;
+use crate::ast::expr;
+use crate::dialects;
+use crate::dialects::DialectExt;
+use crate::error;
+use crate::traits::write_sql;
+
+impl super::WriteSQL for ddl::CreateSchema {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = dialect.config().create_schema_features;
+
+        if !features.contains(dialects::abc::CreateSchemaFeaturesFlag::SUPPORTED) {
+            return Err(error::Error::write_sql_error(
+                "CREATE SCHEMA is not supported by this dialect",
+            ));
+        }
+
+        out.write_str("CREATE SCHEMA ");
+
+        if self.if_not_exists {
+            if !features.contains(dialects::abc::CreateSchemaFeaturesFlag::IF_NOT_EXISTS) {
+                return Err(error::Error::write_sql_error(
+                    "IF NOT EXISTS in CREATE SCHEMA is not supported by this dialect",
+                ));
+            }
+
+            out.write_str("IF NOT EXISTS ");
+        }
+
+        dialect.write_identifier(out, &self.name);
+
+        if let Some(auth) = &self.authorization {
+            if !features.contains(dialects::abc::CreateSchemaFeaturesFlag::AUTHORIZATION) {
+                return Err(error::Error::write_sql_error(
+                    "AUTHORIZATION in CREATE SCHEMA is not supported by this dialect",
+                ));
+            }
+
+            out.write_str(" AUTHORIZATION ");
+            dialect.write_identifier(out, auth);
+        }
+
+        Ok(())
+    }
+}
+
+impl super::WriteSQL for ddl::DropSchema {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = dialect.config().drop_schema_features;
+
+        if !features.contains(dialects::abc::DropSchemaFeaturesFlag::SUPPORTED) {
+            return Err(error::Error::write_sql_error(
+                "DROP SCHEMA is not supported by this dialect",
+            ));
+        }
+
+        out.write_str("DROP SCHEMA ");
+
+        if self.if_exists {
+            if !features.contains(dialects::abc::DropSchemaFeaturesFlag::IF_EXISTS) {
+                return Err(error::Error::write_sql_error(
+                    "IF EXISTS in DROP SCHEMA is not supported by this dialect",
+                ));
+            }
+
+            out.write_str("IF EXISTS ");
+        }
+
+        dialect.write_identifier(out, &self.name);
+
+        if let Some(x) = self.behavior {
+            if !features.contains(dialects::abc::DropSchemaFeaturesFlag::BEHAVIOR) {
+                return Err(error::Error::write_sql_error(
+                    "CASCADE/RESTRICT in DROP SCHEMA is not supported by this dialect",
+                ));
+            }
+
+            out.write(' ');
+            out.write_str(x.into());
+        }
+
+        Ok(())
+    }
+}
+
+impl super::WriteSQL for ddl::IndexColumn {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = &dialect.config().create_index_features;
+
+        if !features.column_order && matches!(self.order, ddl::Order::Desc) {
+            return Err(error::Error::write_sql_error(
+                "DESC in CREATE INDEX is not supported by this dialect",
+            ));
+        }
+
+        match self.column.as_ref() {
+            expr::ExprData::Ident(ident) => ident.write_sql(dialect, out)?,
+            _ => {
+                if !features.expressions {
+                    return Err(error::Error::write_sql_error(
+                        "expression columns in CREATE INDEX are not supported by this dialect",
+                    ));
+                }
+
+                out.write('(');
+                self.column.write_sql(dialect, out)?;
+                out.write(')');
+            }
+        }
+
+        if features.column_order {
+            out.write(' ');
+            out.write_str(self.order.into());
+        }
+
+        Ok(())
+    }
+}
+
+impl super::WriteSQL for ddl::CreateIndex {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = &dialect.config().create_index_features;
+
+        if self.if_not_exists && !features.if_not_exists {
+            return Err(error::Error::write_sql_error(
+                "IF NOT EXISTS in CREATE INDEX is not supported by this dialect",
+            ));
+        }
+
+        let using = match (&self.index_type, &features.index_type) {
+            (None, _) => None,
+            (Some(_), dialects::abc::IndexTypePlacement::Unsupported) => {
+                return Err(error::Error::write_sql_error(
+                    "USING in CREATE INDEX is not supported by this dialect",
+                ));
+            }
+            (Some(text), dialects::abc::IndexTypePlacement::BeforeColumns) => {
+                Some((true, text.as_str()))
+            }
+            (Some(text), dialects::abc::IndexTypePlacement::AfterColumns) => {
+                Some((false, text.as_str()))
+            }
+        };
+
+        if self.unique {
+            out.write_str("CREATE UNIQUE INDEX ");
+        } else {
+            out.write_str("CREATE INDEX ");
+        }
+
+        if self.if_not_exists {
+            out.write_str("IF NOT EXISTS ");
+        }
+
+        dialect.write_identifier(out, &self.name);
+        out.write_str(" ON ");
+        self.table_name.write_sql(dialect, out)?;
+
+        if let Some((true, text)) = using {
+            out.write_str(" USING ");
+            out.write_str(text);
+        }
+
+        out.write_str(" (");
+        for (index, column) in self.columns.iter().enumerate() {
+            if index > 0 {
+                out.write_str(", ");
+            }
+            column.write_sql(dialect, out)?;
+        }
+        out.write(')');
+
+        if let Some((false, text)) = using {
+            out.write_str(" USING ");
+            out.write_str(text);
+        }
+
+        if !self.include.is_empty() {
+            if !features.include {
+                return Err(error::Error::write_sql_error(
+                    "INCLUDE in CREATE INDEX is not supported by this dialect",
+                ));
+            }
+
+            out.write_str(" INCLUDE (");
+            for (index, name) in self.include.iter().enumerate() {
+                if index > 0 {
+                    out.write_str(", ");
+                }
+                dialect.write_identifier(out, name.as_str());
+            }
+            out.write(')');
+        }
+
+        if let Some(predicate) = &self.predicate {
+            if !features.partial {
+                return Err(error::Error::write_sql_error(
+                    "WHERE in CREATE INDEX is not supported by this dialect",
+                ));
+            }
+
+            out.write_str(" WHERE ");
+            predicate.write_sql(dialect, out)?;
+        }
+
+        Ok(())
+    }
+}
+
+impl super::WriteSQL for ddl::DropIndex {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = &dialect.config().drop_index_features;
+
+        if self.if_exists && !features.if_exists {
+            return Err(error::Error::write_sql_error(
+                "IF EXISTS in DROP INDEX is not supported by this dialect",
+            ));
+        }
+
+        match self.behavior {
+            Some(ddl::DropBehavior::Cascade) if !features.cascade => {
+                return Err(error::Error::write_sql_error(
+                    "CASCADE in DROP INDEX is not supported by this dialect",
+                ));
+            }
+            Some(ddl::DropBehavior::Restrict) if !features.restrict => {
+                return Err(error::Error::write_sql_error(
+                    "RESTRICT in DROP INDEX is not supported by this dialect",
+                ));
+            }
+            _ => {}
+        }
+
+        out.write_str("DROP INDEX ");
+        if self.if_exists {
+            out.write_str("IF EXISTS ");
+        }
+
+        match (&features.table, &self.table_name) {
+            (dialects::abc::DropIndexTable::NameOnly, None) => {
+                dialect.write_identifier(out, &self.name);
+            }
+            (dialects::abc::DropIndexTable::NameOnly, Some(_)) => {
+                // Ignore it
+            }
+            (dialects::abc::DropIndexTable::On, Some(table)) => {
+                dialect.write_identifier(out, &self.name);
+                out.write_str(" ON ");
+                table.write_sql(dialect, out)?;
+            }
+            (dialects::abc::DropIndexTable::Qualified, Some(table)) => {
+                table.write_sql(dialect, out)?;
+                out.write('.');
+                dialect.write_identifier(out, &self.name);
+            }
+            (
+                dialects::abc::DropIndexTable::On | dialects::abc::DropIndexTable::Qualified,
+                None,
+            ) => {
+                return Err(error::Error::write_sql_error(
+                    "DROP INDEX requires table_name for this dialect",
+                ));
+            }
+        }
+
+        if let Some(behavior) = self.behavior {
+            out.write(' ');
+            out.write_str(behavior.into());
+        }
+
+        Ok(())
+    }
+}
+
+impl super::WriteSQL for ddl::Column {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let config = dialect.config();
+
+        dialect.write_identifier(out, &self.name);
+        out.write(' ');
+        self.data_type.write_sql(dialect, out)?;
+
+        if let Some(generated) = &self.generated {
+            if !config
+                .column_features
+                .features
+                .contains(dialects::abc::ColumnFeatureFlags::GENERATED)
+            {
+                return Err(error::Error::write_sql_error(
+                    "GENERATED ALWAYS AS is not supported by this dialect",
+                ));
+            }
+
+            out.write_str(" GENERATED ALWAYS AS (");
+            generated.expression.write_sql(dialect, out)?;
+            out.write(')');
+
+            if let Some(typ) = generated.generated_type {
+                out.write(' ');
+                out.write_str(typ.into());
+            }
+        }
+
+        if self.primary_key {
+            out.write_str(" PRIMARY KEY");
+        }
+        if self.unique {
+            out.write_str(" UNIQUE");
+        }
+
+        if self.auto_increment {
+            let Some(kw) = config.column_features.auto_increment else {
+                return Err(error::Error::write_sql_error(
+                    "auto_increment is not supported by this dialect",
+                ));
+            };
+
+            out.write(' ');
+            out.write_str(kw);
+        }
+
+        if self.nullable {
+            out.write_str(" NULL");
+        } else {
+            out.write_str(" NOT NULL");
+        }
+
+        if let Some(default) = &self.default {
+            out.write_str(" DEFAULT ");
+            default.write_sql(dialect, out)?;
+        }
+
+        if let Some(check) = &self.check {
+            out.write_str(" CHECK (");
+            check.write_sql(dialect, out)?;
+            out.write(')');
+        }
+
+        if let Some(comment) = &self.comment
+            && config.column_features.features.contains(dialects::abc::ColumnFeatureFlags::COMMENT)
+        {
+            out.write_str(" COMMENT ");
+            dialect.write_string_literal(out, comment);
+        }
+
+        if let Some(extra) = &self.extra {
+            out.write(' ');
+            out.write_str(extra);
+        }
+
+        Ok(())
+    }
+}
+
+impl super::WriteSQL for ddl::Constraint {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        if let Some(name) = self.name() {
+            out.write_str("CONSTRAINT ");
+            dialect.write_identifier(out, name);
+            out.write(' ');
+        }
+
+        match self {
+            Self::Unique(c) => {
+                out.write_str("UNIQUE (");
+                write_sql::write_identifiers(
+                    dialect,
+                    out,
+                    c.columns.iter().map(arcstr::ArcStr::as_str),
+                    ", ",
+                );
+                out.write(')');
+            }
+            Self::PrimaryKey(c) => {
+                out.write_str("PRIMARY KEY (");
+                write_sql::write_identifiers(
+                    dialect,
+                    out,
+                    c.columns.iter().map(arcstr::ArcStr::as_str),
+                    ", ",
+                );
+                out.write(')');
+            }
+            Self::ForeignKey(c) => {
+                out.write_str("FOREIGN KEY (");
+                write_sql::write_identifiers(
+                    dialect,
+                    out,
+                    c.columns.iter().map(arcstr::ArcStr::as_str),
+                    ", ",
+                );
+                out.write_str(") REFERENCES ");
+                c.references.write_sql(dialect, out)?;
+                out.write_str(" (");
+                write_sql::write_identifiers(
+                    dialect,
+                    out,
+                    c.ref_columns.iter().map(arcstr::ArcStr::as_str),
+                    ", ",
+                );
+                out.write(')');
+
+                let supports_actions = dialect.config().referential_action;
+
+                if let Some(action) = c.on_delete {
+                    if !supports_actions {
+                        return Err(error::Error::write_sql_error(
+                            "ON DELETE referential action is not supported by this dialect",
+                        ));
+                    }
+                    out.write_str(" ON DELETE ");
+                    out.write_str(action.into());
+                }
+
+                if let Some(action) = c.on_update {
+                    if !supports_actions {
+                        return Err(error::Error::write_sql_error(
+                            "ON UPDATE referential action is not supported by this dialect",
+                        ));
+                    }
+                    out.write_str(" ON UPDATE ");
+                    out.write_str(action.into());
+                }
+            }
+            Self::Check(c) => {
+                out.write_str("CHECK (");
+                c.expression.write_sql(dialect, out)?;
+                out.write(')');
+            }
+        }
+
+        Ok(())
+    }
+}
+
+impl super::WriteSQL for ddl::CreateTable {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = dialect.create_table_features(&self.name, self.if_not_exists)?;
+
+        let temporary = if self.temporary {
+            let Some(kw) = features.temporary else {
+                return Err(error::Error::write_sql_error(
+                    "temporary tables are not supported by this dialect",
+                ));
+            };
+            Some(kw)
+        } else {
+            None
+        };
+
+        if self.if_not_exists
+            && let dialects::abc::CreateTableIfNotExists::WrapBy(start, _) = &features.if_not_exists
+        {
+            out.write_str(start.as_str());
+        }
+
+        out.write_str("CREATE ");
+
+        if let Some(kw) = temporary {
+            out.write_str(kw);
+            out.write(' ');
+        }
+
+        out.write_str("TABLE ");
+
+        if self.if_not_exists
+            && matches!(features.if_not_exists, dialects::abc::CreateTableIfNotExists::Standard)
+        {
+            out.write_str("IF NOT EXISTS ");
+        }
+
+        self.name.write_sql(dialect, out)?;
+
+        out.write_str(" (");
+        for (index, column) in self.columns.iter().enumerate() {
+            if index > 0 {
+                out.write_str(", ");
+            }
+            column.write_sql(dialect, out)?;
+        }
+        for constraint in &self.constraints {
+            out.write_str(", ");
+            constraint.write_sql(dialect, out)?;
+        }
+        out.write(')');
+
+        if let Some(comment) = &self.comment
+            && features.comment
+        {
+            out.write_str(" COMMENT ");
+            dialect.write_string_literal(out, comment);
+        }
+
+        if let Some(extra) = &self.extra {
+            out.write(' ');
+            out.write_str(extra);
+        }
+
+        if self.if_not_exists
+            && let dialects::abc::CreateTableIfNotExists::WrapBy(_, end) = &features.if_not_exists
+        {
+            out.write_str(end.as_str());
+        }
+
+        Ok(())
+    }
+}
+
+/// Concats `table_name` with `column` name for MsSQL `sp_rename` object
+fn write_mssql_sp_rename_obj(
+    dialect: &dialects::Dialect,
+    table_name: &expr::Ident,
+    column: Option<&str>,
+) -> Result<String, error::Error> {
+    let mut obj = String::new();
+    for (index, part) in table_name.parts().iter().enumerate() {
+        if index > 0 {
+            obj.push('.');
+        }
+        match part {
+            expr::IdentPart::Quote(s) => dialect.write_identifier(&mut obj, s),
+            expr::IdentPart::Unquote(s) => obj.push_str(s),
+            expr::IdentPart::Asterisk => {
+                return Err(error::Error::write_sql_error("invalid table name `*`"));
+            }
+        }
+    }
+    if let Some(col) = column {
+        obj.push('.');
+        dialect.write_identifier(&mut obj, col);
+    }
+    Ok(obj)
+}
+
+impl super::WriteSQL for ddl::AlterTable {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = &dialect.config().alter_table_features;
+
+        match self {
+            Self::AddColumn(c) => {
+                out.write_str("ALTER TABLE ");
+                c.table_name.write_sql(dialect, out)?;
+                if features.add_column_keyword {
+                    out.write_str(" ADD COLUMN ");
+                } else {
+                    out.write_str(" ADD ");
+                }
+                c.column.write_sql(dialect, out)?;
+            }
+            Self::DropColumn(c) => {
+                out.write_str("ALTER TABLE ");
+                c.table_name.write_sql(dialect, out)?;
+                out.write_str(" DROP COLUMN ");
+                dialect.write_identifier(out, &c.name);
+            }
+            Self::RenameTable(c) => match features.rename_syntax {
+                dialects::abc::AlterTableRenameSyntax::Standard => {
+                    out.write_str("ALTER TABLE ");
+                    c.table_name.write_sql(dialect, out)?;
+                    out.write_str(" RENAME TO ");
+                    dialect.write_identifier(out, &c.name);
+                }
+                dialects::abc::AlterTableRenameSyntax::MsSqlSpRename => {
+                    let obj = write_mssql_sp_rename_obj(dialect, &c.table_name, None)?;
+                    out.write_str("EXEC sp_rename ");
+                    dialect.write_string_literal(out, &obj);
+                    out.write_str(", ");
+                    dialect.write_string_literal(out, &c.name);
+                }
+            },
+            Self::RenameColumn(c) => match features.rename_syntax {
+                dialects::abc::AlterTableRenameSyntax::Standard => {
+                    out.write_str("ALTER TABLE ");
+                    c.table_name.write_sql(dialect, out)?;
+                    out.write_str(" RENAME COLUMN ");
+                    dialect.write_identifier(out, &c.from_name);
+                    out.write_str(" TO ");
+                    dialect.write_identifier(out, &c.to_name);
+                }
+                dialects::abc::AlterTableRenameSyntax::MsSqlSpRename => {
+                    let obj =
+                        write_mssql_sp_rename_obj(dialect, &c.table_name, Some(&c.from_name))?;
+                    out.write_str("EXEC sp_rename ");
+                    dialect.write_string_literal(out, &obj);
+                    out.write_str(", ");
+                    dialect.write_string_literal(out, &c.to_name);
+                    out.write_str(", 'COLUMN'");
+                }
+            },
+            Self::AddConstraint(c) => {
+                let (flag, kind_name) = match &*c.constraint {
+                    ddl::Constraint::Unique(_) => {
+                        (dialects::abc::AlterTableConstraintFlags::UNIQUE, "UNIQUE")
+                    }
+                    ddl::Constraint::PrimaryKey(_) => {
+                        (dialects::abc::AlterTableConstraintFlags::PRIMARY_KEY, "PRIMARY KEY")
+                    }
+                    ddl::Constraint::ForeignKey(_) => {
+                        (dialects::abc::AlterTableConstraintFlags::FOREIGN_KEY, "FOREIGN KEY")
+                    }
+                    ddl::Constraint::Check(_) => {
+                        (dialects::abc::AlterTableConstraintFlags::CHECK, "CHECK")
+                    }
+                };
+                if !features.add_constraints.contains(flag) {
+                    return Err(error::Error::write_sql_error(format!(
+                        "ADD {kind_name} constraint in ALTER TABLE is not supported by this dialect"
+                    )));
+                }
+
+                out.write_str("ALTER TABLE ");
+                c.table_name.write_sql(dialect, out)?;
+                out.write_str(" ADD ");
+                c.constraint.write_sql(dialect, out)?;
+            }
+            Self::DropConstraint(c) => {
+                if !features.drop_constraint {
+                    return Err(error::Error::write_sql_error(
+                        "DROP CONSTRAINT in ALTER TABLE is not supported by this dialect",
+                    ));
+                }
+
+                out.write_str("ALTER TABLE ");
+                c.table_name.write_sql(dialect, out)?;
+                out.write_str(" DROP CONSTRAINT ");
+                dialect.write_identifier(out, &c.name);
+            }
+        }
+
+        Ok(())
+    }
+}

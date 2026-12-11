@@ -1,67 +1,77 @@
-[package]
-name = "rapidquery"
-version = "0.1.0"
-edition = "2021"
-description = "RapidQuery is the fastest, full-feature, and easy-to-use Python SQL query builder written in Rust."
-readme = "README.md"
-license = "GNU GPLv3"
+# Workspace
+[workspace]
+members = ["rapidquery-internal", "rapidquery-macros"]
+
+[workspace.package]
+version = "1.0.0-alpha1"
+edition = "2024"
 homepage = "https://github.com/awolverp/rapidquery"
 repository = "https://github.com/awolverp/rapidquery.git"
-authors = ["Ali Pooralijan <awolverp@gmail.com>"]
+license = "MIT"
+
+[workspace.dependencies]
+pyo3 = { version = "0.30.1", default-features = false }
+pyo3-build-config = "0.30.1"
+
+# Package
+[package]
+name = "rapidquery"
+description = "RapidQuery is the fastest, full-feature, and easy-to-use Python SQL query builder written in Rust."
+version.workspace = true
+edition.workspace = true
+homepage.workspace = true
+repository.workspace = true
+license.workspace = true
 
 [lib]
-name = "rapidquery"
 crate-type = ["cdylib", "rlib"]
-
-[profile.dev]
-lto = true
-panic = "unwind"
-strip = true
-
-[profile.release]
-codegen-units = 1
-debug = false
-incremental = false
-lto = true
-panic = "unwind"
-strip = true
+name = "rapidquery"
 
 [dependencies]
-pyo3 = { version = "0.28", default-features = false, features = ["macros", "extension-module", "chrono", "uuid", "rust_decimal", "generate-import-lib"] }
-pgvector = { version = "~0.4", default-features = false }
-ipnetwork = { version = "0.20", default-features = false }
-mac_address = { version = "1.1", default-features = false }
-uuid = { version = "1.18.1", default-features = false, features = ["v4"] }
-chrono = { version = "0.4.27", default-features = false, features = ["clock"] }
-serde_json = { version = "1", default-features = false, features = ["std"] }
-rust_decimal = { version = "1.38.0", default-features = false }
-indexmap = { version = "2.12.0", default-features = false, features = ["std"]}
-parking_lot = { version = "0.12.4", default-features = false }
+rapidquery-macros = { path = "rapidquery-macros" }
+rapidquery-internal = { path = "rapidquery-internal" }
 
-[dependencies.sea-query]
-version = "0.32.7"
-default-features = false
-features = [
-    "backend-mysql",
-    "backend-postgres",
-    "backend-sqlite",
-    "thread-safe",
-    "with-chrono",
-    "with-json",
-    "with-rust_decimal",
-    "with-uuid",
-    "with-ipnetwork",
-    "with-mac_address",
-    "postgres-array",
-    "postgres-interval",
-    "postgres-vector",
-    "hashable-value"
-]
+pyo3 = { workspace = true, features = ["chrono","macros","py-clone"] }
+
+arcstr = { version = "1.2" }
+bitflags = { version = "2.13.2", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+smallvec = { version = "1.16.0", default-features = false }
+uuid = { version = "1.26.1", default-features = false }
+
+strum = { version = "0.28.0", default-features = false, features = ["derive"] }
+thiserror = { version = "2.0.21", default-features = false }
+whichever = { version = "0.9.1", default-features = false }
+
+# ONLY for inspiring the source
+sea-query = { version = "1.0.2", default-features = false }
+sqlparser = { version = "0.62.0", default-features = false }
+
+[build-dependencies]
+pyo3-build-config = { workspace = true }
 
 [features]
-default = ["optimize"]
-optimize = []
+default = ["extension-module"]
+extension-module = ["pyo3/extension-module", "rapidquery-internal/extension-module"]
+nightly = []
 
-[lints.clippy]
-dbg_macro = "warn"
-print_stdout = "warn"
+# --- Testing features ---
+only-orjson = ["rapidquery-internal/only-orjson"]
+only-stdlib-json = ["rapidquery-internal/only-stdlib-json"]
+
+[lints]
+clippy = { dbg_macro="warn", print_stderr="warn", print_stdout="warn" }
+
+[profile.dev]
+debug = "line-tables-only"
+strip = true
+lto = true
+
+[profile.release]
+opt-level = 3
+debug = false
+strip = true
+lto = true
+panic = "unwind"
+incremental = false
+codegen-units = 1
