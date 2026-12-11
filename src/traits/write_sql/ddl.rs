@@ -11,27 +11,30 @@ impl super::WriteSQL for ddl::CreateSchema {
         dialect: &dialects::Dialect,
         out: &mut W,
     ) -> Result<(), error::Error> {
-        let features = dialect.create_schema_features(self.name.as_str(), self.if_not_exists)?;
+        let features = dialect.config().create_schema_features;
 
-        if self.if_not_exists
-            && let dialects::abc::CreateSchemaIfNotExists::WrapBy(start, _) =
-                &features.if_not_exists
-        {
-            out.write_str(start.as_str());
+        if !features.contains(dialects::abc::CreateSchemaFeaturesFlag::SUPPORTED) {
+            return Err(error::Error::write_sql_error(
+                "CREATE SCHEMA is not supported by this dialect",
+            ));
         }
 
         out.write_str("CREATE SCHEMA ");
 
-        if self.if_not_exists
-            && matches!(features.if_not_exists, dialects::abc::CreateSchemaIfNotExists::Standard)
-        {
+        if self.if_not_exists {
+            if !features.contains(dialects::abc::CreateSchemaFeaturesFlag::IF_NOT_EXISTS) {
+                return Err(error::Error::write_sql_error(
+                    "IF NOT EXISTS in CREATE SCHEMA is not supported by this dialect",
+                ));
+            }
+
             out.write_str("IF NOT EXISTS ");
         }
 
         dialect.write_identifier(out, &self.name);
 
         if let Some(auth) = &self.authorization {
-            if !features.authorization {
+            if !features.contains(dialects::abc::CreateSchemaFeaturesFlag::AUTHORIZATION) {
                 return Err(error::Error::write_sql_error(
                     "AUTHORIZATION in CREATE SCHEMA is not supported by this dialect",
                 ));
@@ -39,12 +42,6 @@ impl super::WriteSQL for ddl::CreateSchema {
 
             out.write_str(" AUTHORIZATION ");
             dialect.write_identifier(out, auth);
-        }
-
-        if self.if_not_exists
-            && let dialects::abc::CreateSchemaIfNotExists::WrapBy(_, end) = &features.if_not_exists
-        {
-            out.write_str(end.as_str());
         }
 
         Ok(())
@@ -57,41 +54,40 @@ impl super::WriteSQL for ddl::DropSchema {
         dialect: &dialects::Dialect,
         out: &mut W,
     ) -> Result<(), error::Error> {
-        let config = dialect.config();
+        let features = dialect.config().drop_schema_features;
 
-        match config.drop_schema_features {
-            dialects::abc::DropSchemaFeatures::Unsupported => {
-                Err(error::Error::write_sql_error("DROP SCHEMA is not supported by this dialect"))
-            }
-            dialects::abc::DropSchemaFeatures::Supported { if_exists, behavior } => {
-                out.write_str("DROP SCHEMA ");
-
-                if self.if_exists {
-                    if !if_exists {
-                        return Err(error::Error::write_sql_error(
-                            "IF EXISTS in DROP SCHEMA is not supported by this dialect",
-                        ));
-                    }
-
-                    out.write_str("IF EXISTS ");
-                }
-
-                dialect.write_identifier(out, &self.name);
-
-                if let Some(x) = self.behavior {
-                    if !behavior {
-                        return Err(error::Error::write_sql_error(
-                            "CASCADE/RESTRICT in DROP SCHEMA is not supported by this dialect",
-                        ));
-                    }
-
-                    out.write(' ');
-                    out.write_str(x.into());
-                }
-
-                Ok(())
-            }
+        if !features.contains(dialects::abc::DropSchemaFeaturesFlag::SUPPORTED) {
+            return Err(error::Error::write_sql_error(
+                "DROP SCHEMA is not supported by this dialect",
+            ));
         }
+
+        out.write_str("DROP SCHEMA ");
+
+        if self.if_exists {
+            if !features.contains(dialects::abc::DropSchemaFeaturesFlag::IF_EXISTS) {
+                return Err(error::Error::write_sql_error(
+                    "IF EXISTS in DROP SCHEMA is not supported by this dialect",
+                ));
+            }
+
+            out.write_str("IF EXISTS ");
+        }
+
+        dialect.write_identifier(out, &self.name);
+
+        if let Some(x) = self.behavior {
+            if !features.contains(dialects::abc::DropSchemaFeaturesFlag::BEHAVIOR) {
+                return Err(error::Error::write_sql_error(
+                    "CASCADE/RESTRICT in DROP SCHEMA is not supported by this dialect",
+                ));
+            }
+
+            out.write(' ');
+            out.write_str(x.into());
+        }
+
+        Ok(())
     }
 }
 

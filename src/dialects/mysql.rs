@@ -21,7 +21,12 @@ const CONFIG: abc::Config = abc::Config {
     is_distinct_from: abc::IsDistinctFrom::NullSafeEqual,
     cast_syntax: abc::CastSyntax::CastFunction,
     trim_syntax: abc::TrimSyntax::Function { supports_characters: false },
-    drop_schema_features: abc::DropSchemaFeatures::Supported { if_exists: true, behavior: false },
+
+    create_schema_features: abc::CreateSchemaFeaturesFlag::all()
+        .difference(abc::CreateSchemaFeaturesFlag::AUTHORIZATION),
+    drop_schema_features: abc::DropSchemaFeaturesFlag::all()
+        .difference(abc::DropSchemaFeaturesFlag::BEHAVIOR),
+
     create_index_features: abc::CreateIndexFeatures {
         if_not_exists: false,
         column_order: true,
@@ -36,6 +41,7 @@ const CONFIG: abc::Config = abc::Config {
         restrict: false,
         table: abc::DropIndexTable::On,
     },
+
     column_features: abc::ColumnFeatures {
         auto_increment: Some("AUTO_INCREMENT"),
         features: abc::ColumnFeatureFlags::GENERATED.union(abc::ColumnFeatureFlags::COMMENT),

@@ -221,20 +221,6 @@ pub trait DialectExt {
         LikeAnySyntax::OrExpansion
     }
 
-    /// How `CREATE SCHEMA` is rendered
-    #[inline]
-    #[allow(unused_variables)]
-    fn create_schema_features(
-        &self,
-        name: &str,
-        if_not_exists: bool,
-    ) -> crate::error::Result<crate::dialects::abc::CreateSchemaFeatures> {
-        Ok(CreateSchemaFeatures {
-            authorization: false,
-            if_not_exists: CreateSchemaIfNotExists::Standard,
-        })
-    }
-
     /// How `CREATE TABLE` is rendered.
     #[inline]
     #[allow(unused_variables)]
@@ -356,9 +342,13 @@ pub struct Config {
     #[define(enum { SqlFrom, Function { supports_characters: bool } })]
     pub trim_syntax: TrimSyntax,
 
+    /// How `CREATE SCHEMA` is rendered
+    #[define(bits { SUPPORTED, AUTHORIZATION, IF_NOT_EXISTS })]
+    pub create_schema_features: CreateSchemaFeaturesFlag,
+
     /// Is `DROP SCHEMA` supported? which features are supported?
-    #[define(enum { Unsupported, Supported { if_exists: bool, behavior: bool } })]
-    pub drop_schema_features: DropSchemaFeatures,
+    #[define(bits { SUPPORTED, IF_EXISTS, BEHAVIOR })]
+    pub drop_schema_features: DropSchemaFeaturesFlag,
 
     /// Features supported for `CREATE INDEX`.
     pub create_index_features: CreateIndexFeatures,
@@ -443,18 +433,6 @@ pub enum LikeAnySyntax {
     ArrayConstructor,
     /// `[NOT] (x LIKE ANY (p1, p2) [ESCAPE c])`
     PatternList,
-}
-
-/// How `CREATE SCHEMA` is rendered
-#[rapidquery_macros::define_options]
-#[derive(Debug)]
-pub struct CreateSchemaFeatures {
-    /// Supports `AUTHORIZATION ...` clause
-    pub authorization: bool,
-
-    /// How we should support `IF NOT EXISTS` clause?
-    #[define(enum { Standard, WrapBy(String, String) })]
-    pub if_not_exists: CreateSchemaIfNotExists,
 }
 
 /// How `CREATE TABLE` is rendered

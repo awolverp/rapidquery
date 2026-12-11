@@ -3,8 +3,6 @@
 use rapidquery_internal::template;
 use rapidquery_internal::write::RqWrite;
 
-use crate::error;
-
 use super::abc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -23,7 +21,10 @@ const CONFIG: abc::Config = abc::Config {
     is_distinct_from: abc::IsDistinctFrom::Unsupported,
     cast_syntax: abc::CastSyntax::CastFunction,
     trim_syntax: abc::TrimSyntax::SqlFrom,
-    drop_schema_features: abc::DropSchemaFeatures::Unsupported,
+
+    create_schema_features: abc::CreateSchemaFeaturesFlag::empty(),
+    drop_schema_features: abc::DropSchemaFeaturesFlag::empty(),
+
     create_index_features: abc::CreateIndexFeatures {
         if_not_exists: false,
         column_order: true,
@@ -38,6 +39,7 @@ const CONFIG: abc::Config = abc::Config {
         restrict: false,
         table: abc::DropIndexTable::NameOnly,
     },
+
     column_features: abc::ColumnFeatures {
         auto_increment: Some("GENERATED ALWAYS AS IDENTITY"),
         features: abc::ColumnFeatureFlags::GENERATED,
@@ -151,15 +153,6 @@ impl abc::DialectExt for Oracle {
             crate::ast::expr::BinaryOperator::Mod => abc::BinaryOperatorSyntax::Function("MOD"),
             _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),
         }
-    }
-
-    #[inline(never)]
-    fn create_schema_features(
-        &self,
-        _name: &str,
-        _if_not_exists: bool,
-    ) -> crate::error::Result<crate::dialects::abc::CreateSchemaFeatures> {
-        Err(error::Error::write_sql_error("CREATE SCHEMA is not supported by this dialect"))
     }
 
     #[inline]

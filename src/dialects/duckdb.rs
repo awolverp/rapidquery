@@ -21,7 +21,11 @@ const CONFIG: abc::Config = abc::Config {
     is_distinct_from: abc::IsDistinctFrom::Standard,
     cast_syntax: abc::CastSyntax::Shorthand,
     trim_syntax: abc::TrimSyntax::Function { supports_characters: true },
-    drop_schema_features: abc::DropSchemaFeatures::Supported { if_exists: true, behavior: true },
+
+    create_schema_features: abc::CreateSchemaFeaturesFlag::all()
+        .difference(abc::CreateSchemaFeaturesFlag::AUTHORIZATION),
+    drop_schema_features: abc::DropSchemaFeaturesFlag::all(),
+
     create_index_features: abc::CreateIndexFeatures {
         if_not_exists: true,
         column_order: true,
@@ -36,6 +40,7 @@ const CONFIG: abc::Config = abc::Config {
         restrict: false,
         table: abc::DropIndexTable::NameOnly,
     },
+
     column_features: abc::ColumnFeatures {
         auto_increment: None,
         features: abc::ColumnFeatureFlags::GENERATED,

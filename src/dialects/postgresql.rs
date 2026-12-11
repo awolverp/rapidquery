@@ -21,7 +21,10 @@ const CONFIG: abc::Config = abc::Config {
     is_distinct_from: abc::IsDistinctFrom::Standard,
     cast_syntax: abc::CastSyntax::Shorthand,
     trim_syntax: abc::TrimSyntax::SqlFrom,
-    drop_schema_features: abc::DropSchemaFeatures::Supported { if_exists: true, behavior: true },
+
+    create_schema_features: abc::CreateSchemaFeaturesFlag::all(),
+    drop_schema_features: abc::DropSchemaFeaturesFlag::all(),
+
     create_index_features: abc::CreateIndexFeatures {
         if_not_exists: true,
         column_order: true,
@@ -36,6 +39,7 @@ const CONFIG: abc::Config = abc::Config {
         restrict: true,
         table: abc::DropIndexTable::NameOnly,
     },
+
     column_features: abc::ColumnFeatures {
         auto_increment: Some("GENERATED ALWAYS AS IDENTITY"),
         features: abc::ColumnFeatureFlags::GENERATED,
@@ -124,18 +128,6 @@ impl abc::DialectExt for PostgreSQL {
         } else {
             abc::LikeAnySyntax::ArrayConstructor
         }
-    }
-
-    #[inline]
-    fn create_schema_features(
-        &self,
-        _name: &str,
-        _if_not_exists: bool,
-    ) -> crate::error::Result<crate::dialects::abc::CreateSchemaFeatures> {
-        Ok(abc::CreateSchemaFeatures {
-            authorization: true,
-            if_not_exists: abc::CreateSchemaIfNotExists::Standard,
-        })
     }
 }
 

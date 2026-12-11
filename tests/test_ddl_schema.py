@@ -32,8 +32,9 @@ class TestCreateSchema:
 
         assert stmt.to_sql(dialects.PostgreSQL()) == 'CREATE SCHEMA IF NOT EXISTS "name"'
 
-        # MsSQL is special
-        assert stmt.to_sql(dialects.MsSQL()) == "IF SCHEMA_ID(N'name') IS NULL EXEC('CREATE SCHEMA [name]')"
+        # MsSQL does not support IF NOT EXISTS
+        with pytest.raises(WriteSQLError):
+            stmt.to_sql(dialects.MsSQL())
 
     def test_authorization(self):
         stmt = ddl.CreateSchema("name", authorization="user")
