@@ -541,3 +541,132 @@ impl super::WriteSQL for ddl::CreateTable {
         Ok(())
     }
 }
+
+/// Concats `table_name` with `column` name for MsSQL `sp_rename` object
+fn write_mssql_sp_rename_obj(
+    dialect: &dialects::Dialect,
+    table_name: &expr::Ident,
+    column: Option<&str>,
+) -> Result<String, error::Error> {
+    let mut obj = String::new();
+    for (index, part) in table_name.parts().iter().enumerate() {
+        if index > 0 {
+            obj.push('.');
+        }
+        match part {
+            expr::IdentPart::Quote(s) => dialect.write_identifier(&mut obj, s),
+            expr::IdentPart::Unquote(s) => obj.push_str(s),
+            expr::IdentPart::Asterisk => {
+                return Err(error::Error::write_sql_error("invalid table name `*`"));
+            }
+        }
+    }
+    if let Some(col) = column {
+        obj.push('.');
+        dialect.write_identifier(&mut obj, col);
+    }
+    Ok(obj)
+}
+
+impl super::WriteSQL for ddl::AlterTable {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = &dialect.config().alter_table_features;
+
+        match self {
+            Self::AddColumn(c) => {
+                out.write_str("ALTER TABLE ");
+                c.table_name.write_sql(dialect, out)?;
+                if features.add_column_keyword {
+                    out.write_str(" ADD COLUMN ");
+                } else {
+                    out.write_str(" ADD ");
+                }
+                c.column.write_sql(dialect, out)?;
+            }
+            Self::DropColumn(c) => {
+                out.write_str("ALTER TABLE ");
+                c.table_name.write_sql(dialect, out)?;
+                out.write_str(" DROP COLUMN ");
+                dialect.write_identifier(out, &c.name);
+            }
+            Self::RenameTable(c) => match features.rename_syntax {
+                dialects::abc::AlterTableRenameSyntax::Standard => {
+                    out.write_str("ALTER TABLE ");
+                    c.table_name.write_sql(dialect, out)?;
+                    out.write_str(" RENAME TO ");
+                    dialect.write_identifier(out, &c.name);
+                }
+                dialects::abc::AlterTableRenameSyntax::MsSqlSpRename => {
+                    let obj = write_mssql_sp_rename_obj(dialect, &c.table_name, None)?;
+                    out.write_str("EXEC sp_rename ");
+                    dialect.write_string_literal(out, &obj);
+                    out.write_str(", ");
+                    dialect.write_string_literal(out, &c.name);
+                }
+            },
+            Self::RenameColumn(c) => match features.rename_syntax {
+                dialects::abc::AlterTableRenameSyntax::Standard => {
+                    out.write_str("ALTER TABLE ");
+                    c.table_name.write_sql(dialect, out)?;
+                    out.write_str(" RENAME COLUMN ");
+                    dialect.write_identifier(out, &c.from_name);
+                    out.write_str(" TO ");
+                    dialect.write_identifier(out, &c.to_name);
+                }
+                dialects::abc::AlterTableRenameSyntax::MsSqlSpRename => {
+                    let obj =
+                        write_mssql_sp_rename_obj(dialect, &c.table_name, Some(&c.from_name))?;
+                    out.write_str("EXEC sp_rename ");
+                    dialect.write_string_literal(out, &obj);
+                    out.write_str(", ");
+                    dialect.write_string_literal(out, &c.to_name);
+                    out.write_str(", 'COLUMN'");
+                }
+            },
+            Self::AddConstraint(c) => {
+                let (flag, kind_name) = match &*c.constraint {
+                    ddl::Constraint::Unique(_) => {
+                        (dialects::abc::AlterTableConstraintFlags::UNIQUE, "UNIQUE")
+                    }
+                    ddl::Constraint::PrimaryKey(_) => {
+                        (dialects::abc::AlterTableConstraintFlags::PRIMARY_KEY, "PRIMARY KEY")
+                    }
+                    ddl::Constraint::ForeignKey(_) => {
+                        (dialects::abc::AlterTableConstraintFlags::FOREIGN_KEY, "FOREIGN KEY")
+                    }
+                    ddl::Constraint::Check(_) => {
+                        (dialects::abc::AlterTableConstraintFlags::CHECK, "CHECK")
+                    }
+                };
+                if !features.add_constraints.contains(flag) {
+                    return Err(error::Error::write_sql_error(format!(
+                        "ADD {kind_name} constraint in ALTER TABLE is not supported by this dialect"
+                    )));
+                }
+
+                out.write_str("ALTER TABLE ");
+                c.table_name.write_sql(dialect, out)?;
+                out.write_str(" ADD ");
+                c.constraint.write_sql(dialect, out)?;
+            }
+            Self::DropConstraint(c) => {
+                if !features.drop_constraint {
+                    return Err(error::Error::write_sql_error(
+                        "DROP CONSTRAINT in ALTER TABLE is not supported by this dialect",
+                    ));
+                }
+
+                out.write_str("ALTER TABLE ");
+                c.table_name.write_sql(dialect, out)?;
+                out.write_str(" DROP CONSTRAINT ");
+                dialect.write_identifier(out, &c.name);
+            }
+        }
+
+        Ok(())
+    }
+}

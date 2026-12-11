@@ -519,3 +519,184 @@ class CreateTable(DataDefinitionLanguage):
     @property
     def extra(self) -> str | None:
         """Extra raw SQL, or ``None``."""
+
+class AlterTable(DataDefinitionLanguage):
+    """Base class for ``ALTER TABLE`` statements. Construct a subclass, not this class.
+
+    Examples:
+        >>> from rapidquery.ddl import AlterTableDropColumn
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> AlterTableDropColumn("users", "legacy_col").to_sql(PostgreSQL())
+        'ALTER TABLE "users" DROP COLUMN "legacy_col"'
+    """
+
+    @property
+    def table_name(self) -> Ident:
+        """Target table identifier."""
+
+@typing.final
+class AlterTableAddColumn(AlterTable):
+    """``ALTER TABLE ... ADD [COLUMN]`` statement.
+
+    Uses ``ADD COLUMN`` on PostgreSQL, DuckDB, SQLite, and MySQL, and ``ADD``
+    (without ``COLUMN``) on MsSQL and Oracle.
+
+    Examples:
+        >>> from rapidquery.ddl import AlterTableAddColumn, Column
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> AlterTableAddColumn("users", Column("age", "INTEGER")).to_sql(PostgreSQL())
+        'ALTER TABLE "users" ADD COLUMN "age" INTEGER NULL'
+    """
+
+    def __new__(cls: type[Self], table_name: _IntoIdent, column: Column) -> Self:
+        """Construct an ``ALTER TABLE ... ADD COLUMN`` statement.
+
+        Args:
+            table_name: Target table identifier.
+            column: Column definition to add.
+        """
+        ...
+
+    @property
+    def column(self) -> Column:
+        """Column definition to add."""
+
+@typing.final
+class AlterTableDropColumn(AlterTable):
+    """``ALTER TABLE ... DROP COLUMN`` statement.
+
+    Examples:
+        >>> from rapidquery.ddl import AlterTableDropColumn
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> AlterTableDropColumn("users", "age").to_sql(PostgreSQL())
+        'ALTER TABLE "users" DROP COLUMN "age"'
+    """
+
+    def __new__(cls: type[Self], table_name: _IntoIdent, name: str) -> Self:
+        """Construct an ``ALTER TABLE ... DROP COLUMN`` statement.
+
+        Args:
+            table_name: Target table identifier.
+            name: column name to drop.
+        """
+        ...
+
+    @property
+    def name(self) -> str:
+        """Column name to drop."""
+
+@typing.final
+class AlterTableRenameTable(AlterTable):
+    """``ALTER TABLE ... RENAME TO`` statement.
+
+    Uses ``ALTER TABLE ... RENAME TO ...`` on PostgreSQL, DuckDB, SQLite,
+    MySQL, and Oracle, and adapts to ``EXEC sp_rename ...`` on MsSQL.
+
+    Examples:
+        >>> from rapidquery.ddl import AlterTableRenameTable
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> AlterTableRenameTable("users", "accounts").to_sql(PostgreSQL())
+        'ALTER TABLE "users" RENAME TO "accounts"'
+    """
+
+    def __new__(cls: type[Self], table_name: _IntoIdent, name: str) -> Self:
+        """Construct an ``ALTER TABLE ... RENAME TO`` statement.
+
+        Args:
+            table_name: Existing table identifier.
+            name: unqualified new table name.
+        """
+        ...
+
+    @property
+    def name(self) -> str:
+        """New table name."""
+
+@typing.final
+class AlterTableRenameColumn(AlterTable):
+    """``ALTER TABLE ... RENAME COLUMN`` statement.
+
+    Uses ``ALTER TABLE ... RENAME COLUMN ... TO ...`` on PostgreSQL, DuckDB,
+    SQLite, MySQL, and Oracle, and adapts to ``EXEC sp_rename ..., 'COLUMN'``
+    on MsSQL.
+
+    Examples:
+        >>> from rapidquery.ddl import AlterTableRenameColumn
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> AlterTableRenameColumn("users", "old_name", "new_name").to_sql(PostgreSQL())
+        'ALTER TABLE "users" RENAME COLUMN "old_name" TO "new_name"'
+    """
+
+    def __new__(cls: type[Self], table_name: _IntoIdent, from_name: str, to_name: str) -> Self:
+        """Construct an ``ALTER TABLE ... RENAME COLUMN`` statement.
+
+        Args:
+            table_name: Target table identifier.
+            from_name: existing column name.
+            to_name: new column name.
+        """
+        ...
+
+    @property
+    def from_name(self) -> str:
+        """Existing column name."""
+
+    @property
+    def to_name(self) -> str:
+        """New column name."""
+
+@typing.final
+class AlterTableAddConstraint(AlterTable):
+    """``ALTER TABLE ... ADD [CONSTRAINT]`` statement.
+
+    Supported for all constraint kinds on PostgreSQL, MySQL, MsSQL, and
+    Oracle; supported for ``PrimaryKeyConstraint`` and ``UniqueConstraint`` on
+    DuckDB; raises ``WriteSQLError`` on SQLite (and on DuckDB for
+    ``ForeignKeyConstraint`` and ``CheckConstraint``).
+
+    Examples:
+        >>> from rapidquery.ddl import AlterTableAddConstraint, UniqueConstraint
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> AlterTableAddConstraint("users", UniqueConstraint("email", name="uq_email")).to_sql(PostgreSQL())
+        'ALTER TABLE "users" ADD CONSTRAINT "uq_email" UNIQUE ("email")'
+    """
+
+    def __new__(cls: type[Self], table_name: _IntoIdent, constraint: Constraint) -> Self:
+        """Construct an ``ALTER TABLE ... ADD CONSTRAINT`` statement.
+
+        Args:
+            table_name: Target table identifier.
+            constraint: Table-level constraint to add.
+        """
+        ...
+
+    @property
+    def constraint(self) -> Constraint:
+        """Constraint definition to add."""
+
+@typing.final
+class AlterTableDropConstraint(AlterTable):
+    """``ALTER TABLE ... DROP CONSTRAINT`` statement.
+
+    Supported on PostgreSQL, MsSQL, and Oracle; raises ``WriteSQLError`` on
+    MySQL, DuckDB, and SQLite.
+
+    Examples:
+        >>> from rapidquery.ddl import AlterTableDropConstraint
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> AlterTableDropConstraint("users", "uq_email").to_sql(PostgreSQL())
+        'ALTER TABLE "users" DROP CONSTRAINT "uq_email"'
+    """
+
+    def __new__(cls: type[Self], table_name: _IntoIdent, name: str) -> Self:
+        """Construct an ``ALTER TABLE ... DROP CONSTRAINT`` statement.
+
+        Args:
+            table_name: Target table identifier.
+            name: Constraint name to drop.
+        """
+        ...
+
+    @property
+    def name(self) -> str:
+        """Constraint name to drop."""

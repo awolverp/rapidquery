@@ -1,6 +1,6 @@
 //! Dotted SQL identifier AST types ([`Ident`] and [`IdentPart`]).
 //!
-//! Uses `SmallVec<[IdentPart; 2]>` so single-part columns and `table.column`
+//! Uses `SmallVec<[IdentPart; 1]>` so single-part columns and `table.column`
 //! pairs avoid heap allocation, while supporting up to [`Ident::MAX_PARTS`]
 //! segments.
 
@@ -80,7 +80,7 @@ impl PartialEq<&str> for IdentPart {
 /// assert_eq!(ident.len(), 2);
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Ident(smallvec::SmallVec<[IdentPart; 2]>);
+pub struct Ident(smallvec::SmallVec<[IdentPart; 1]>);
 
 /// `[A-Za-z_][A-Za-z0-9_]*`. Empty string is not safe.
 fn is_safe_unquoted(s: &str) -> bool {
@@ -124,7 +124,7 @@ impl Ident {
 
     /// Consume and yield the parts.
     #[inline(always)]
-    pub fn into_parts(self) -> smallvec::SmallVec<[IdentPart; 2]> {
+    pub fn into_parts(self) -> smallvec::SmallVec<[IdentPart; 1]> {
         self.0
     }
 
@@ -134,7 +134,7 @@ impl Ident {
     /// Unquoted charset is enforced by [`IdentPart::unquoted`], not here.
     #[cfg_attr(feature = "nightly", optimize(speed))]
     pub fn from_parts(iter: impl IntoIterator<Item = IdentPart>) -> error::Result<Self> {
-        let mut parts = smallvec::SmallVec::<[IdentPart; 2]>::new();
+        let mut parts = smallvec::SmallVec::<[IdentPart; 1]>::new();
 
         for part in iter {
             if let Some(IdentPart::Asterisk) = parts.last() {
@@ -177,7 +177,7 @@ impl std::str::FromStr for Ident {
             return Err(error::Error::value_error("identifier is empty"));
         }
 
-        let mut parts = smallvec::SmallVec::<[IdentPart; 2]>::new();
+        let mut parts = smallvec::SmallVec::<[IdentPart; 1]>::new();
 
         for chunk in s.splitn(Self::MAX_PARTS + 1, '.') {
             if chunk.is_empty() {

@@ -41,6 +41,12 @@ const CONFIG: abc::Config = abc::Config {
         features: abc::ColumnFeatureFlags::empty(),
     },
     referential_action: true,
+    alter_table_features: abc::AlterTableFeatures {
+        add_column_keyword: false,
+        rename_syntax: abc::AlterTableRenameSyntax::MsSqlSpRename,
+        add_constraints: abc::AlterTableConstraintFlags::all(),
+        drop_constraint: true,
+    },
 };
 
 impl abc::DialectExt for MsSQL {

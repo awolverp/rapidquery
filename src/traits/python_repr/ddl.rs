@@ -61,8 +61,7 @@ impl super::PythonRepr for ddl::CreateIndex {
     ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
         let mut fmt = rapidquery_internal::repr::ReprFormatter::new_call("CreateIndex");
 
-        fmt.positional(self.name.as_str())
-            .positional(self.table_name.python_repr(py).map_err(|e| match e {})?);
+        fmt.positional(self.name.as_str()).positional(self.table_name.python_repr(py)?);
 
         {
             let mut list = fmt.positional_list();
@@ -101,7 +100,7 @@ impl super::PythonRepr for ddl::DropIndex {
 
         fmt.positional(self.name.as_str());
         if let Some(table_name) = &self.table_name {
-            fmt.keyword("table_name", table_name.python_repr(py).map_err(|e| match e {})?);
+            fmt.keyword("table_name", table_name.python_repr(py)?);
         }
         fmt.keyword_true("if_exists", self.if_exists)
             .keyword("behavior", self.behavior.map(Into::<&'static str>::into));
@@ -157,6 +156,7 @@ impl super::PythonRepr for ddl::Constraint {
             Self::Unique(c) => {
                 let mut fmt =
                     rapidquery_internal::repr::ReprFormatter::new_call("UniqueConstraint");
+
                 for col in &c.columns {
                     fmt.positional(col.as_str());
                 }
@@ -166,6 +166,7 @@ impl super::PythonRepr for ddl::Constraint {
             Self::PrimaryKey(c) => {
                 let mut fmt =
                     rapidquery_internal::repr::ReprFormatter::new_call("PrimaryKeyConstraint");
+
                 for col in &c.columns {
                     fmt.positional(col.as_str());
                 }
@@ -175,13 +176,14 @@ impl super::PythonRepr for ddl::Constraint {
             Self::ForeignKey(c) => {
                 let mut fmt =
                     rapidquery_internal::repr::ReprFormatter::new_call("ForeignKeyConstraint");
+
                 {
                     let mut lst = fmt.positional_list();
                     for col in &c.columns {
                         lst.positional(col.as_str());
                     }
                 }
-                fmt.positional(c.references.python_repr(py).map_err(|e| match e {})?);
+                fmt.positional(c.references.python_repr(py)?);
                 {
                     let mut lst = fmt.positional_list();
                     for col in &c.ref_columns {
@@ -191,6 +193,7 @@ impl super::PythonRepr for ddl::Constraint {
                 fmt.keyword("name", c.name.as_deref())
                     .keyword("on_delete", c.on_delete.map(Into::<&'static str>::into))
                     .keyword("on_update", c.on_update.map(Into::<&'static str>::into));
+
                 Ok(fmt)
             }
             Self::Check(c) => {
@@ -211,7 +214,7 @@ impl super::PythonRepr for ddl::CreateTable {
     ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
         let mut fmt = rapidquery_internal::repr::ReprFormatter::new_call("CreateTable");
 
-        fmt.positional(self.name.python_repr(py).map_err(|e| match e {})?);
+        fmt.positional(self.name.python_repr(py)?);
 
         for column in &self.columns {
             fmt.positional(column.python_repr(py)?);
@@ -226,5 +229,64 @@ impl super::PythonRepr for ddl::CreateTable {
             .keyword("extra", self.extra.as_deref());
 
         Ok(fmt)
+    }
+}
+
+impl super::PythonRepr for ddl::AlterTable {
+    type Error = pyo3::PyErr;
+
+    fn python_repr(
+        &self,
+        py: pyo3::Python,
+    ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
+        match self {
+            Self::AddColumn(c) => {
+                let mut fmt =
+                    rapidquery_internal::repr::ReprFormatter::new_call("AlterTableAddColumn");
+
+                fmt.positional(c.table_name.python_repr(py)?).positional(c.column.python_repr(py)?);
+                Ok(fmt)
+            }
+            Self::DropColumn(c) => {
+                let mut fmt =
+                    rapidquery_internal::repr::ReprFormatter::new_call("AlterTableDropColumn");
+
+                fmt.positional(c.table_name.python_repr(py)?).positional(c.name.as_str());
+                Ok(fmt)
+            }
+            Self::RenameTable(c) => {
+                let mut fmt =
+                    rapidquery_internal::repr::ReprFormatter::new_call("AlterTableRenameTable");
+
+                fmt.positional(c.table_name.python_repr(py)?).positional(c.name.as_str());
+                Ok(fmt)
+            }
+            Self::RenameColumn(c) => {
+                let mut fmt =
+                    rapidquery_internal::repr::ReprFormatter::new_call("AlterTableRenameColumn");
+
+                fmt.positional(c.table_name.python_repr(py)?)
+                    .positional(c.from_name.as_str())
+                    .positional(c.to_name.as_str());
+
+                Ok(fmt)
+            }
+            Self::AddConstraint(c) => {
+                let mut fmt =
+                    rapidquery_internal::repr::ReprFormatter::new_call("AlterTableAddConstraint");
+
+                fmt.positional(c.table_name.python_repr(py)?)
+                    .positional(c.constraint.python_repr(py)?);
+
+                Ok(fmt)
+            }
+            Self::DropConstraint(c) => {
+                let mut fmt =
+                    rapidquery_internal::repr::ReprFormatter::new_call("AlterTableDropConstraint");
+
+                fmt.positional(c.table_name.python_repr(py)?).positional(c.name.as_str());
+                Ok(fmt)
+            }
+        }
     }
 }

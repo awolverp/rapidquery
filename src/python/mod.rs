@@ -157,4 +157,20 @@ pub mod ddl_mod {
     use ddl::PyPrimaryKeyConstraint;
     #[pymodule_export]
     use ddl::PyUniqueConstraint;
+
+    // AlterTable
+    #[pymodule_export]
+    use ddl::PyAlterTable;
+    #[pymodule_export]
+    use ddl::PyAlterTableAddColumn;
+    #[pymodule_export]
+    use ddl::PyAlterTableAddConstraint;
+    #[pymodule_export]
+    use ddl::PyAlterTableDropColumn;
+    #[pymodule_export]
+    use ddl::PyAlterTableDropConstraint;
+    #[pymodule_export]
+    use ddl::PyAlterTableRenameColumn;
+    #[pymodule_export]
+    use ddl::PyAlterTableRenameTable;
 }

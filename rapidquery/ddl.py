@@ -1,4 +1,11 @@
 from ._core.ddl import (
+    AlterTable,
+    AlterTableAddColumn,
+    AlterTableAddConstraint,
+    AlterTableDropColumn,
+    AlterTableDropConstraint,
+    AlterTableRenameColumn,
+    AlterTableRenameTable,
     CheckConstraint,
     Column,
     Constraint,
@@ -15,6 +22,13 @@ from ._core.ddl import (
 )
 
 __all__ = [
+    "AlterTable",
+    "AlterTableAddColumn",
+    "AlterTableAddConstraint",
+    "AlterTableDropColumn",
+    "AlterTableDropConstraint",
+    "AlterTableRenameColumn",
+    "AlterTableRenameTable",
     "CheckConstraint",
     "Column",
     "Constraint",

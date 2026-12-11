@@ -371,6 +371,9 @@ pub struct Config {
 
     /// Whether `ON DELETE` / `ON UPDATE` referential actions are supported.
     pub referential_action: bool,
+
+    /// Features supported for `ALTER TABLE`.
+    pub alter_table_features: AlterTableFeatures,
 }
 
 /// See [`DialectExt::supports_data_type`] for details
@@ -521,4 +524,26 @@ pub struct DropIndexFeatures {
 
     #[define(enum { NameOnly, On, Qualified })]
     pub table: DropIndexTable,
+}
+
+/// How `ALTER TABLE` is rendered.
+#[rapidquery_macros::define_options]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlterTableFeatures {
+    /// Whether `ADD COLUMN` includes the `COLUMN` keyword (`true`) or uses `ADD <col>` (`false`).
+    pub add_column_keyword: bool,
+
+    /// How `RENAME TO` and `RENAME COLUMN` are spelled.
+    ///
+    /// - `Standard`: `ALTER TABLE <t> RENAME TO <new>` / `RENAME COLUMN <old> TO <new>`.
+    /// - `MsSqlSpRename`: `EXEC sp_rename ...`.
+    #[define(enum { Standard, MsSqlSpRename })]
+    pub rename_syntax: AlterTableRenameSyntax,
+
+    /// Which table constraints can be added via `ALTER TABLE ... ADD`.
+    #[define(bits { UNIQUE, PRIMARY_KEY, FOREIGN_KEY, CHECK })]
+    pub add_constraints: AlterTableConstraintFlags,
+
+    /// Whether `ALTER TABLE ... DROP CONSTRAINT <name>` is supported.
+    pub drop_constraint: bool,
 }

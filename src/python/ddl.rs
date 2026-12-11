@@ -9,7 +9,7 @@ use crate::python::from_pyobject;
 
 /// Base of every DDL statement. Construct a subclass, not this class.
 #[rapidquery_macros::pyclass("rapidquery.ddl.DataDefinitionLanguage", subclass)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct PyDataDefinitionLanguage;
 
 /// Represents a `CREATE SCHEMA` statement. Wraps [`CreateSchema`](struct@crate::ast::ddl::CreateSchema).
@@ -57,6 +57,20 @@ rapidquery_macros::pyclass_dispatch! {
 #[rapidquery_macros::pyclass("rapidquery.ddl.CreateTable", extends=PyDataDefinitionLanguage)]
 #[derive(Debug, Clone)]
 pub struct PyCreateTable(pub(super) ddl::CreateTable);
+
+rapidquery_macros::pyclass_dispatch! {
+    #[module = "rapidquery.ddl"]
+    #[derive(Debug)]
+    #[pyo3(extends = PyDataDefinitionLanguage)]
+    pub struct PyAlterTable(ddl::AlterTable) {
+        PyAlterTableAddColumn => AddColumn(ddl::AlterTableAddColumn),
+        PyAlterTableDropColumn => DropColumn(ddl::AlterTableDropColumn),
+        PyAlterTableRenameTable => RenameTable(ddl::AlterTableRenameTable),
+        PyAlterTableRenameColumn => RenameColumn(ddl::AlterTableRenameColumn),
+        PyAlterTableAddConstraint => AddConstraint(ddl::AlterTableAddConstraint),
+        PyAlterTableDropConstraint => DropConstraint(ddl::AlterTableDropConstraint),
+    }
+}
 
 #[pyo3::pymethods]
 impl PyCreateSchema {
@@ -989,5 +1003,172 @@ impl PyCreateTable {
 
         let fmt = slf.0.python_repr(slf.py())?;
         Ok(fmt.into_string())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterTable {
+    #[getter]
+    fn table_name(&self) -> expr::Expr {
+        expr::Expr::new(self.0.table_name().clone())
+    }
+
+    /// Render this statement as raw SQL (values inlined as literals).
+    fn to_sql(
+        &self,
+        dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
+    ) -> error::Result<String> {
+        use crate::traits::write_sql::Buffered;
+
+        Buffered::from_write_sql(dialect.py(), 128, &self.0, dialect.get().as_ref())
+            .map(Buffered::into_string)
+    }
+
+    fn __richcmp__(
+        slf: pyo3::PyRef<'_, Self>,
+        other: pyo3::Bound<'_, pyo3::PyAny>,
+        op: pyo3::basic::CompareOp,
+    ) -> pyo3::PyResult<pyo3::Py<pyo3::PyAny>> {
+        use pyo3::IntoPyObjectExt;
+
+        match op {
+            pyo3::basic::CompareOp::Eq => {
+                if let Ok(other) = other.cast::<Self>() {
+                    slf.0.python_eq(slf.py(), &other.get().0)?.into_py_any(slf.py())
+                } else {
+                    Ok(slf.py().NotImplemented())
+                }
+            }
+            pyo3::basic::CompareOp::Ne => {
+                if let Ok(other) = other.cast::<Self>() {
+                    (!slf.0.python_eq(slf.py(), &other.get().0)?).into_py_any(slf.py())
+                } else {
+                    Ok(slf.py().NotImplemented())
+                }
+            }
+            _ => Ok(slf.py().NotImplemented()),
+        }
+    }
+
+    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
+        use crate::traits::PythonRepr;
+
+        let fmt = slf.0.python_repr(slf.py())?;
+        Ok(fmt.into_string())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterTableAddColumn {
+    #[new]
+    fn new(
+        table_name: from_pyobject::IntoIdent,
+        column: pyo3::Bound<'_, PyColumn>,
+    ) -> pyo3::PyClassInitializer<Self> {
+        Self::init(ddl::AlterTableAddColumn {
+            table_name: table_name.0,
+            column: Box::new(column.get().0.clone()),
+        })
+    }
+
+    #[getter]
+    fn column(slf: pyo3::PyRef<'_, Self>) -> PyColumn {
+        PyColumn((*Self::to_inner(&slf).column).clone())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterTableDropColumn {
+    #[new]
+    fn new(
+        table_name: from_pyobject::IntoIdent,
+        name: &str,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        Ok(Self::init(ddl::AlterTableDropColumn { table_name: table_name.0, name: name.into() }))
+    }
+
+    #[getter]
+    fn name(slf: pyo3::PyRef<'_, Self>) -> String {
+        Self::to_inner(&slf).name.to_string()
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterTableRenameTable {
+    #[new]
+    fn new(
+        table_name: from_pyobject::IntoIdent,
+        name: &str,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        Ok(Self::init(ddl::AlterTableRenameTable { table_name: table_name.0, name: name.into() }))
+    }
+
+    #[getter]
+    fn name(slf: pyo3::PyRef<'_, Self>) -> String {
+        Self::to_inner(&slf).name.to_string()
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterTableRenameColumn {
+    #[new]
+    fn new(
+        table_name: from_pyobject::IntoIdent,
+        from_name: &str,
+        to_name: &str,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        Ok(Self::init(ddl::AlterTableRenameColumn {
+            table_name: table_name.0,
+            from_name: from_name.into(),
+            to_name: to_name.into(),
+        }))
+    }
+
+    #[getter]
+    fn from_name(slf: pyo3::PyRef<'_, Self>) -> String {
+        Self::to_inner(&slf).from_name.to_string()
+    }
+
+    #[getter]
+    fn to_name(slf: pyo3::PyRef<'_, Self>) -> String {
+        Self::to_inner(&slf).to_name.to_string()
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterTableAddConstraint {
+    #[new]
+    fn new(
+        table_name: from_pyobject::IntoIdent,
+        constraint: pyo3::Bound<'_, PyConstraint>,
+    ) -> pyo3::PyClassInitializer<Self> {
+        Self::init(ddl::AlterTableAddConstraint {
+            table_name: table_name.0,
+            constraint: Box::new(constraint.get().0.clone()),
+        })
+    }
+
+    #[getter]
+    fn constraint(slf: pyo3::PyRef<'_, Self>) -> ddl::Constraint {
+        (*Self::to_inner(&slf).constraint).clone()
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterTableDropConstraint {
+    #[new]
+    fn new(
+        table_name: from_pyobject::IntoIdent,
+        name: &str,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        Ok(Self::init(ddl::AlterTableDropConstraint {
+            table_name: table_name.0,
+            name: name.into(),
+        }))
+    }
+
+    #[getter]
+    fn name(slf: pyo3::PyRef<'_, Self>) -> String {
+        Self::to_inner(&slf).name.to_string()
     }
 }
