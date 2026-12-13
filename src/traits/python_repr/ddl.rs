@@ -34,6 +34,21 @@ impl super::PythonRepr for ddl::DropSchema {
     }
 }
 
+impl super::PythonRepr for ddl::DropTable {
+    type Error = pyo3::PyErr;
+
+    fn python_repr(
+        &self,
+        py: pyo3::Python,
+    ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
+        let mut fmt = rapidquery_internal::repr::ReprFormatter::new_call("DropTable");
+
+        fmt.positional(self.name.python_repr(py)?).keyword_true("if_exists", self.if_exists);
+
+        Ok(fmt)
+    }
+}
+
 impl super::PythonRepr for ddl::IndexColumn {
     type Error = pyo3::PyErr;
 

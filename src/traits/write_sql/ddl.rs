@@ -91,6 +91,24 @@ impl super::WriteSQL for ddl::DropSchema {
     }
 }
 
+impl super::WriteSQL for ddl::DropTable {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        out.write_str("DROP TABLE ");
+
+        if self.if_exists {
+            out.write_str("IF EXISTS ");
+        }
+
+        self.name.write_sql(dialect, out)?;
+
+        Ok(())
+    }
+}
+
 impl super::WriteSQL for ddl::IndexColumn {
     fn write_sql<W: super::SQLWriter>(
         &self,
