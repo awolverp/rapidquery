@@ -152,6 +152,8 @@ pub mod ddl_mod {
     #[pymodule_export]
     use ddl::PyCreateTable;
     #[pymodule_export]
+    use ddl::PyDropTable;
+    #[pymodule_export]
     use ddl::PyForeignKeyConstraint;
     #[pymodule_export]
     use ddl::PyPrimaryKeyConstraint;

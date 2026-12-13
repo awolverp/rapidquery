@@ -125,6 +125,39 @@ class DropSchema(DataDefinitionLanguage):
         """``CASCADE``, ``RESTRICT``, or ``None``."""
 
 @typing.final
+class DropTable(DataDefinitionLanguage):
+    """``DROP TABLE`` statement.
+
+    Examples:
+        >>> from rapidquery.ddl import DropTable
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> DropTable("users").to_sql(PostgreSQL())
+        'DROP TABLE "users"'
+    """
+
+    def __new__(
+        cls: type[Self],
+        name: _IntoExprIdent,
+        *,
+        if_exists: bool = False,
+    ) -> Self:
+        """Construct a ``DROP TABLE`` statement.
+
+        Args:
+            name: Table name. A multipart name is allowed.
+            if_exists: Write ``IF EXISTS``.
+        """
+        ...
+
+    @property
+    def name(self) -> Expr:
+        """Table identifier."""
+
+    @property
+    def if_exists(self) -> bool:
+        """Whether the statement writes ``IF EXISTS``."""
+
+@typing.final
 class IndexColumn:
     """One key in a ``CREATE INDEX`` column list.
 

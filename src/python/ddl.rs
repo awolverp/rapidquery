@@ -22,6 +22,11 @@ pub struct PyCreateSchema(pub(super) ddl::CreateSchema);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PyDropSchema(pub(super) ddl::DropSchema);
 
+/// Represents a `DROP TABLE` statement. Wraps [`DropTable`](struct@crate::ast::ddl::DropTable).
+#[rapidquery_macros::pyclass("rapidquery.ddl.DropTable", extends=PyDataDefinitionLanguage, eq, hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PyDropTable(pub(super) ddl::DropTable);
+
 /// One key of a `CREATE INDEX` column list. Wraps [`IndexColumn`](struct@crate::ast::ddl::IndexColumn).
 #[rapidquery_macros::pyclass("rapidquery.ddl.IndexColumn")]
 #[derive(Debug, Clone)]
@@ -155,6 +160,48 @@ impl PyDropSchema {
     }
 
     /// Render this expression as raw SQL (values inlined as literals).
+    fn to_sql(
+        &self,
+        dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
+    ) -> error::Result<String> {
+        use crate::traits::write_sql::Buffered;
+
+        Buffered::from_write_sql(dialect.py(), 128, &self.0, dialect.get().as_ref())
+            .map(Buffered::into_string)
+    }
+
+    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
+        use crate::traits::PythonRepr;
+
+        let fmt = slf.0.python_repr(slf.py())?;
+        Ok(fmt.into_string())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyDropTable {
+    #[new]
+    #[pyo3(signature=(name, *, if_exists=false))]
+    fn new(
+        name: from_pyobject::IntoIdent,
+        if_exists: bool,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        let result = ddl::DropTable { name: name.0, if_exists };
+
+        Ok(pyo3::PyClassInitializer::from(PyDataDefinitionLanguage).add_subclass(Self(result)))
+    }
+
+    #[getter]
+    fn name(&self) -> expr::Expr {
+        expr::Expr::new(self.0.name.clone())
+    }
+
+    #[getter]
+    fn if_exists(&self) -> bool {
+        self.0.if_exists
+    }
+
+    /// Render this statement as raw SQL.
     fn to_sql(
         &self,
         dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
