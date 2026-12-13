@@ -13,9 +13,9 @@ const CONFIG: abc::Config = abc::Config {
     identifier: template::Template::new("\"{double}\""),
     boolean_format: abc::BooleanFormat::Integer,
     string: template::Template::new("'{single}'"),
-    uuid: None,
+    uuid: template::Template::empty(),
     bytes: template::Template::new("HEXTORAW('{}')"),
-    array: None,
+    array: template::Template::empty(),
     null_treatment: abc::NullTreatment::Postfix,
     function_filter: abc::FunctionFilter::OutsideFilter { requires_where: true },
     is_distinct_from: abc::IsDistinctFrom::Unsupported,
@@ -50,6 +50,15 @@ const CONFIG: abc::Config = abc::Config {
         rename_syntax: abc::AlterTableRenameSyntax::Standard,
         add_constraints: abc::AlterTableConstraintFlags::all(),
         drop_constraint: true,
+    },
+    create_type_features: abc::CreateTypeFeatures {
+        // FIXME(awolverp): Oracle collections should use `CREATE TYPE <name> AS TABLE OF <elem>`
+        // instead of `CREATE DOMAIN ... AS ...` for array data types.
+        alias: template::Template::new("CREATE DOMAIN {name} AS {type}"),
+        r#enum: template::Template::new(
+            "CREATE DOMAIN {name} AS VARCHAR2({max_len}) CHECK (VALUE IN ({values}))",
+        ),
+        r#struct: template::Template::new("CREATE TYPE {name} AS OBJECT ({fields})"),
     },
 };
 

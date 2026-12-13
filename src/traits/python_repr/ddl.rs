@@ -290,3 +290,36 @@ impl super::PythonRepr for ddl::AlterTable {
         }
     }
 }
+
+impl super::PythonRepr for ddl::CreateType {
+    type Error = pyo3::PyErr;
+
+    fn python_repr(
+        &self,
+        py: pyo3::Python,
+    ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
+        let mut fmt = rapidquery_internal::repr::ReprFormatter::new_call("CreateType");
+
+        fmt.positional(self.name.python_repr(py)?);
+
+        match &self.data_type {
+            ddl::CreateTypeDataType::Type(dt) => {
+                fmt.positional(dt.as_str());
+            }
+            ddl::CreateTypeDataType::Enum(values) => {
+                let mut list = fmt.positional_list();
+                for val in values {
+                    list.positional(val.as_str());
+                }
+            }
+            ddl::CreateTypeDataType::Struct(fields) => {
+                let mut dict = fmt.positional_dict();
+                for (name, dt) in fields {
+                    dict.entry(name.as_str(), dt.as_str());
+                }
+            }
+        }
+
+        Ok(fmt)
+    }
+}

@@ -666,3 +666,99 @@ impl super::WriteSQL for ddl::AlterTable {
         Ok(())
     }
 }
+
+impl super::WriteSQL for ddl::CreateType {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = &dialect.config().create_type_features;
+
+        if features.alias.is_empty() && features.r#enum.is_empty() && features.r#struct.is_empty() {
+            return Err(error::Error::write_sql_error(
+                "CREATE TYPE is not supported by this dialect",
+            ));
+        }
+
+        match &self.data_type {
+            ddl::CreateTypeDataType::Type(dt) => {
+                if features.alias.is_empty() {
+                    return Err(error::Error::write_sql_error(
+                        "type alias in CREATE TYPE is not supported by this dialect",
+                    ));
+                }
+
+                features.alias.write_to_result(
+                    out,
+                    // "name", "type"
+                    |key, out| match key {
+                        "name" => self.name.write_sql(dialect, out),
+                        "type" => dt.write_sql(dialect, out),
+                        _ => unreachable!("invalid key - CreateType alias template"),
+                    },
+                )?;
+            }
+            ddl::CreateTypeDataType::Enum(values) => {
+                if features.r#enum.is_empty() {
+                    return Err(error::Error::write_sql_error(
+                        "ENUM in CREATE TYPE is not supported by this dialect",
+                    ));
+                }
+
+                features.r#enum.write_to_result(
+                    out,
+                    // "name", "values", "max_len"
+                    |key, out| match key {
+                        "name" => self.name.write_sql(dialect, out),
+                        "values" => {
+                            for (index, val) in values.iter().enumerate() {
+                                if index > 0 {
+                                    out.write_str(", ");
+                                }
+                                dialect.write_string_literal(out, val);
+                            }
+                            Ok(())
+                        }
+                        "max_len" => {
+                            let max_len =
+                                values.iter().map(arcstr::ArcStr::len).max().unwrap_or(1).max(1);
+                            out.write_int(max_len);
+                            Ok(())
+                        }
+                        _ => unreachable!("invalid key - CreateType enum template"),
+                    },
+                )?;
+            }
+            ddl::CreateTypeDataType::Struct(fields) => {
+                if features.r#struct.is_empty() {
+                    return Err(error::Error::write_sql_error(
+                        "STRUCT in CREATE TYPE is not supported by this dialect",
+                    ));
+                }
+
+                features.r#struct.write_to_result(
+                    out,
+                    // "name", "fields"
+                    |key, out| match key {
+                        "name" => self.name.write_sql(dialect, out),
+                        "fields" => {
+                            for (index, (field_name, field_type)) in fields.iter().enumerate() {
+                                if index > 0 {
+                                    out.write_str(", ");
+                                }
+                                dialect.write_identifier(out, field_name);
+                                out.write(' ');
+                                field_type.write_sql(dialect, out)?;
+                            }
+                            Ok(())
+                        }
+                        _ => unreachable!("invalid key - CreateType struct template"),
+                    },
+                )?;
+            }
+        }
+
+        Ok(())
+    }
+}

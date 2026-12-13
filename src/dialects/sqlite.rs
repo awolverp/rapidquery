@@ -12,9 +12,9 @@ const CONFIG: abc::Config = abc::Config {
     identifier: template::Template::new("\"{double}\""),
     boolean_format: abc::BooleanFormat::Integer,
     string: template::Template::new("'{single}'"),
-    uuid: None,
+    uuid: template::Template::empty(),
     bytes: template::Template::new("X'{}'"),
-    array: None,
+    array: template::Template::empty(),
     null_treatment: abc::NullTreatment::Unsupported,
     function_filter: abc::FunctionFilter::OutsideFilter { requires_where: true },
     is_distinct_from: abc::IsDistinctFrom::Standard,
@@ -49,6 +49,11 @@ const CONFIG: abc::Config = abc::Config {
         rename_syntax: abc::AlterTableRenameSyntax::Standard,
         add_constraints: abc::AlterTableConstraintFlags::empty(),
         drop_constraint: false,
+    },
+    create_type_features: abc::CreateTypeFeatures {
+        alias: template::Template::empty(),
+        r#enum: template::Template::empty(),
+        r#struct: template::Template::empty(),
     },
 };
 

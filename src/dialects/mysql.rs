@@ -13,9 +13,9 @@ const CONFIG: abc::Config = abc::Config {
     identifier: template::Template::new("`{backtick}`"),
     boolean_format: abc::BooleanFormat::Integer,
     string: template::Template::empty(),
-    uuid: Some(template::Template::new("'{}'")),
+    uuid: template::Template::new("'{}'"),
     bytes: template::Template::new("X'{}'"),
-    array: None,
+    array: template::Template::empty(),
     null_treatment: abc::NullTreatment::Unsupported,
     function_filter: abc::FunctionFilter::Unsupported,
     is_distinct_from: abc::IsDistinctFrom::NullSafeEqual,
@@ -52,6 +52,11 @@ const CONFIG: abc::Config = abc::Config {
         rename_syntax: abc::AlterTableRenameSyntax::Standard,
         add_constraints: abc::AlterTableConstraintFlags::all(),
         drop_constraint: false,
+    },
+    create_type_features: abc::CreateTypeFeatures {
+        alias: template::Template::empty(),
+        r#enum: template::Template::empty(),
+        r#struct: template::Template::empty(),
     },
 };
 

@@ -81,6 +81,14 @@ impl Error {
     pub fn value_error(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::ValueError, message)
     }
+
+    #[inline(always)]
+    pub fn kind(&self) -> Option<ErrorKind> {
+        match &*self.data {
+            ErrorData::Message { kind, .. } => Some(*kind),
+            ErrorData::Python(_) => None,
+        }
+    }
 }
 
 impl std::fmt::Display for Error {

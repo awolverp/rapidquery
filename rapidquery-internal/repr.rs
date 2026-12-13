@@ -198,6 +198,21 @@ impl ReprFormatter {
         self.open_group('(', ')')
     }
 
+    pub fn positional_dict(&mut self) -> ReprGroup<'_> {
+        self.open_group('{', '}')
+    }
+
+    pub fn entry(&mut self, key: impl WriteRepr, value: impl WriteRepr) -> &mut Self {
+        if !value.omit() {
+            self.separate();
+            key.write_repr(&mut self.buf);
+            self.buf.push_str(": ");
+            value.write_repr(&mut self.buf);
+        }
+
+        self
+    }
+
     pub fn keyword(&mut self, key: &str, value: impl WriteRepr) -> &mut Self {
         if !value.omit() {
             self.separate();
@@ -309,6 +324,15 @@ impl ReprGroup<'_> {
 
     pub fn positional_tuple(&mut self) -> ReprGroup<'_> {
         self.fmt.positional_tuple()
+    }
+
+    pub fn positional_dict(&mut self) -> ReprGroup<'_> {
+        self.fmt.positional_dict()
+    }
+
+    pub fn entry(&mut self, key: impl WriteRepr, value: impl WriteRepr) -> &mut Self {
+        self.fmt.entry(key, value);
+        self
     }
 
     pub fn keyword(&mut self, key: &str, value: impl WriteRepr) -> &mut Self {

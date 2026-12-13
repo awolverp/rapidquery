@@ -173,4 +173,8 @@ pub mod ddl_mod {
     use ddl::PyAlterTableRenameColumn;
     #[pymodule_export]
     use ddl::PyAlterTableRenameTable;
+
+    // Type
+    #[pymodule_export]
+    use ddl::PyCreateType;
 }

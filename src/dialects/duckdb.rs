@@ -13,9 +13,9 @@ const CONFIG: abc::Config = abc::Config {
     identifier: template::Template::new("\"{double}\""),
     boolean_format: abc::BooleanFormat::Keyword,
     string: template::Template::new("E'{hex}'"),
-    uuid: Some(template::Template::new("UUID '{}'")),
+    uuid: template::Template::new("UUID '{}'"),
     bytes: template::Template::new(r#"X'{}'"#),
-    array: Some(template::Template::new("array_value({})")),
+    array: template::Template::new("array_value({})"),
     null_treatment: abc::NullTreatment::InsideParens,
     function_filter: abc::FunctionFilter::OutsideFilter { requires_where: false },
     is_distinct_from: abc::IsDistinctFrom::Standard,
@@ -52,6 +52,11 @@ const CONFIG: abc::Config = abc::Config {
         add_constraints: abc::AlterTableConstraintFlags::PRIMARY_KEY
             .union(abc::AlterTableConstraintFlags::UNIQUE),
         drop_constraint: false,
+    },
+    create_type_features: abc::CreateTypeFeatures {
+        alias: template::Template::new("CREATE TYPE {name} AS {type}"),
+        r#enum: template::Template::new("CREATE TYPE {name} AS ENUM ({values})"),
+        r#struct: template::Template::new("CREATE TYPE {name} AS STRUCT({fields})"),
     },
 };
 

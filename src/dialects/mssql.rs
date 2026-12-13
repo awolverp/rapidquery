@@ -13,9 +13,9 @@ const CONFIG: abc::Config = abc::Config {
     identifier: template::Template::new("[{bracket}]"),
     boolean_format: abc::BooleanFormat::Integer,
     string: template::Template::new("N'{single}'"),
-    uuid: Some(template::Template::new("'{}'")),
+    uuid: template::Template::new("'{}'"),
     bytes: template::Template::new("0x{}"),
-    array: None,
+    array: template::Template::empty(),
     null_treatment: abc::NullTreatment::Postfix,
     function_filter: abc::FunctionFilter::Unsupported,
     is_distinct_from: abc::IsDistinctFrom::Standard,
@@ -52,6 +52,11 @@ const CONFIG: abc::Config = abc::Config {
         rename_syntax: abc::AlterTableRenameSyntax::MsSqlSpRename,
         add_constraints: abc::AlterTableConstraintFlags::all(),
         drop_constraint: true,
+    },
+    create_type_features: abc::CreateTypeFeatures {
+        alias: template::Template::new("CREATE TYPE {name} FROM {type}"),
+        r#enum: template::Template::empty(),
+        r#struct: template::Template::empty(),
     },
 };
 

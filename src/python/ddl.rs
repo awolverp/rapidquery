@@ -72,6 +72,11 @@ rapidquery_macros::pyclass_dispatch! {
     }
 }
 
+/// Represents a `CREATE TYPE` statement. Wraps [`CreateType`](struct@crate::ast::ddl::CreateType).
+#[rapidquery_macros::pyclass("rapidquery.ddl.CreateType", extends=PyDataDefinitionLanguage, eq, hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PyCreateType(pub(super) ddl::CreateType);
+
 #[pyo3::pymethods]
 impl PyCreateSchema {
     #[new]
@@ -652,19 +657,6 @@ fn normalize_constraint_name(name: Option<&str>) -> error::Result<Option<arcstr:
     }
 }
 
-fn arcstr_slice_to_py_tuple<'py>(
-    py: pyo3::Python<'py>,
-    items: &[arcstr::ArcStr],
-) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
-    unsafe {
-        pyutils::iterator_to_tuple(
-            py,
-            items.len() as isize,
-            items.iter().map(|col| Ok(pyo3::types::PyString::new(py, col.as_str()).into_ptr())),
-        )
-    }
-}
-
 #[pyo3::pymethods]
 impl PyConstraint {
     #[getter]
@@ -735,7 +727,17 @@ impl PyUniqueConstraint {
 
     #[getter]
     fn columns<'py>(slf: pyo3::PyRef<'py, Self>) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
-        arcstr_slice_to_py_tuple(slf.py(), &Self::to_inner(&slf).columns)
+        let inner = Self::to_inner(&slf);
+        unsafe {
+            pyutils::iterator_to_tuple(
+                slf.py(),
+                inner.columns.len() as isize,
+                inner
+                    .columns
+                    .iter()
+                    .map(|col| Ok(pyo3::types::PyString::new(slf.py(), col.as_str()).into_ptr())),
+            )
+        }
     }
 }
 
@@ -757,7 +759,17 @@ impl PyPrimaryKeyConstraint {
 
     #[getter]
     fn columns<'py>(slf: pyo3::PyRef<'py, Self>) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
-        arcstr_slice_to_py_tuple(slf.py(), &Self::to_inner(&slf).columns)
+        let inner = Self::to_inner(&slf);
+        unsafe {
+            pyutils::iterator_to_tuple(
+                slf.py(),
+                inner.columns.len() as isize,
+                inner
+                    .columns
+                    .iter()
+                    .map(|col| Ok(pyo3::types::PyString::new(slf.py(), col.as_str()).into_ptr())),
+            )
+        }
     }
 }
 
@@ -794,7 +806,17 @@ impl PyForeignKeyConstraint {
 
     #[getter]
     fn columns<'py>(slf: pyo3::PyRef<'py, Self>) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
-        arcstr_slice_to_py_tuple(slf.py(), &Self::to_inner(&slf).columns)
+        let inner = Self::to_inner(&slf);
+        unsafe {
+            pyutils::iterator_to_tuple(
+                slf.py(),
+                inner.columns.len() as isize,
+                inner
+                    .columns
+                    .iter()
+                    .map(|col| Ok(pyo3::types::PyString::new(slf.py(), col.as_str()).into_ptr())),
+            )
+        }
     }
 
     #[getter]
@@ -806,7 +828,17 @@ impl PyForeignKeyConstraint {
     fn ref_columns<'py>(
         slf: pyo3::PyRef<'py, Self>,
     ) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
-        arcstr_slice_to_py_tuple(slf.py(), &Self::to_inner(&slf).ref_columns)
+        let inner = Self::to_inner(&slf);
+        unsafe {
+            pyutils::iterator_to_tuple(
+                slf.py(),
+                inner.ref_columns.len() as isize,
+                inner
+                    .ref_columns
+                    .iter()
+                    .map(|col| Ok(pyo3::types::PyString::new(slf.py(), col.as_str()).into_ptr())),
+            )
+        }
     }
 
     #[getter]
@@ -1170,5 +1202,129 @@ impl PyAlterTableDropConstraint {
     #[getter]
     fn name(slf: pyo3::PyRef<'_, Self>) -> String {
         Self::to_inner(&slf).name.to_string()
+    }
+}
+
+#[pyo3::pymethods]
+impl PyCreateType {
+    #[new]
+    #[pyo3(signature=(name, data_type))]
+    fn new(
+        name: from_pyobject::IntoIdent,
+        data_type: pyutils::BoundObject,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        use pyo3::types::PyAnyMethods;
+        use pyo3::types::PyDictMethods;
+        use pyo3::types::PyListMethods;
+
+        let data_type_result = unsafe {
+            if pyo3::ffi::PyDict_Check(data_type.as_ptr()) == 1 {
+                // dict[str, IntoDataType] -> Struct
+                let dict_obj = data_type.cast_into_unchecked::<pyo3::types::PyDict>();
+                if dict_obj.is_empty() {
+                    return Err(error::Error::value_error("struct fields cannot be empty"));
+                }
+
+                let mut fields = Vec::with_capacity(dict_obj.len());
+
+                for (key, val) in dict_obj.iter() {
+                    let key = key.extract::<String>()?;
+                    let val = val.extract::<from_pyobject::IntoDataType>()?;
+
+                    if key.is_empty() {
+                        return Err(error::Error::value_error("struct field name cannot be empty"));
+                    }
+
+                    fields.push((arcstr::ArcStr::from(key), val.0));
+                }
+
+                ddl::CreateTypeDataType::Struct(fields)
+            } else if pyo3::ffi::PyList_Check(data_type.as_ptr()) == 1 {
+                // list[str] -> Enum
+                let list_obj = data_type.cast_into_unchecked::<pyo3::types::PyList>();
+                if list_obj.is_empty() {
+                    return Err(error::Error::value_error("enum values cannot be empty"));
+                }
+
+                let mut values = Vec::with_capacity(list_obj.len());
+
+                for val in list_obj.iter() {
+                    let val = val.extract::<String>()?;
+                    values.push(arcstr::ArcStr::from(val));
+                }
+
+                ddl::CreateTypeDataType::Enum(values)
+            } else {
+                // str -> Type
+                match data_type.extract::<from_pyobject::IntoDataType>() {
+                    Ok(x) => ddl::CreateTypeDataType::Type(x.0),
+                    Err(err) => match err.kind() {
+                        Some(error::ErrorKind::TypeError) => {
+                            return Err(error::Error::type_error(format!(
+                                "expected str, list[str], or dict[str, str], got {}",
+                                pyutils::get_type_name(data_type.py(), data_type.as_ptr())
+                            )));
+                        }
+                        _ => return Err(err),
+                    },
+                }
+            }
+        };
+
+        let result = ddl::CreateType { name: name.0, data_type: data_type_result };
+        Ok(pyo3::PyClassInitializer::from(PyDataDefinitionLanguage).add_subclass(Self(result)))
+    }
+
+    #[getter]
+    fn name(&self) -> expr::Expr {
+        expr::Expr::new(self.0.name.clone())
+    }
+
+    #[getter]
+    fn data_type<'py>(
+        &self,
+        py: pyo3::Python<'py>,
+    ) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
+        use pyo3::types::PyDictMethods;
+
+        match &self.0.data_type {
+            ddl::CreateTypeDataType::Type(dt) => {
+                Ok(pyo3::types::PyString::new(py, dt.as_str()).into_any())
+            }
+            ddl::CreateTypeDataType::Enum(values) => unsafe {
+                pyutils::iterator_to_list(
+                    py,
+                    values.len() as isize,
+                    values
+                        .iter()
+                        .map(|col| Ok(pyo3::types::PyString::new(py, col.as_str()).into_ptr())),
+                )
+            },
+            ddl::CreateTypeDataType::Struct(fields) => {
+                let dict = pyo3::types::PyDict::new(py);
+                for (name, dt) in fields {
+                    dict.set_item(name.as_str(), dt.as_str())?;
+                }
+                Ok(dict.into_any())
+            }
+        }
+    }
+
+    /// Render this statement as raw SQL.
+    fn to_sql(
+        &self,
+        dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
+    ) -> error::Result<String> {
+        use crate::traits::write_sql::Buffered;
+
+        Buffered::from_write_sql(dialect.py(), 128, &self.0, dialect.get().as_ref())
+            .map(Buffered::into_string)
+    }
+
+    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
+        use crate::traits::PythonRepr;
+
+        let fmt = slf.0.python_repr(slf.py())?;
+        Ok(fmt.into_string())
     }
 }
