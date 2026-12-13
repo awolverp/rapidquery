@@ -74,6 +74,20 @@ pub struct DropSchema {
     pub behavior: Option<DropBehavior>,
 }
 
+/// Represents a `DROP TABLE` statement.
+///
+/// ```ignore
+/// DROP TABLE [IF EXISTS] <name>
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DropTable {
+    /// Table name.
+    pub name: expr::Ident,
+
+    /// Emits `IF EXISTS`.
+    pub if_exists: bool,
+}
+
 /// One key of a `CREATE INDEX` column list.
 #[derive(Debug, Clone)]
 pub struct IndexColumn {
