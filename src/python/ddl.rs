@@ -181,12 +181,13 @@ impl PyDropSchema {
 #[pyo3::pymethods]
 impl PyDropTable {
     #[new]
-    #[pyo3(signature=(name, *, if_exists=false))]
+    #[pyo3(signature=(name, *, if_exists=false, behavior=None))]
     fn new(
         name: from_pyobject::IntoIdent,
         if_exists: bool,
+        behavior: Option<from_pyobject::IntoFromStr<ddl::DropBehavior>>,
     ) -> error::Result<pyo3::PyClassInitializer<Self>> {
-        let result = ddl::DropTable { name: name.0, if_exists };
+        let result = ddl::DropTable { name: name.0, if_exists, behavior: behavior.map(|x| x.0) };
 
         Ok(pyo3::PyClassInitializer::from(PyDataDefinitionLanguage).add_subclass(Self(result)))
     }
@@ -199,6 +200,11 @@ impl PyDropTable {
     #[getter]
     fn if_exists(&self) -> bool {
         self.0.if_exists
+    }
+
+    #[getter]
+    fn behavior(&self) -> Option<&'static str> {
+        self.0.behavior.map(Into::into)
     }
 
     /// Render this statement as raw SQL.

@@ -42,6 +42,12 @@ const CONFIG: abc::Config = abc::Config {
         table: abc::DropIndexTable::On,
     },
 
+    drop_table_features: abc::DropTableFeatures {
+        if_exists: true,
+        cascade: Some("CASCADE"),
+        restrict: true,
+    },
+
     column_features: abc::ColumnFeatures {
         auto_increment: Some("AUTO_INCREMENT"),
         features: abc::ColumnFeatureFlags::GENERATED.union(abc::ColumnFeatureFlags::COMMENT),

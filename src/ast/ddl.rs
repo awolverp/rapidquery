@@ -86,6 +86,9 @@ pub struct DropTable {
 
     /// Emits `IF EXISTS`.
     pub if_exists: bool,
+
+    /// Optional `CASCADE` or `RESTRICT` behavior.
+    pub behavior: Option<DropBehavior>,
 }
 
 /// One key of a `CREATE INDEX` column list.

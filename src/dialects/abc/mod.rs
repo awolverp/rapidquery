@@ -356,6 +356,9 @@ pub struct Config {
     /// Features supported for `DROP INDEX`.
     pub drop_index_features: DropIndexFeatures,
 
+    /// Features supported for `DROP TABLE`.
+    pub drop_table_features: DropTableFeatures,
+
     /// Column capabilities.
     pub column_features: ColumnFeatures,
 
@@ -502,6 +505,23 @@ pub struct DropIndexFeatures {
 
     #[define(enum { NameOnly, On, Qualified })]
     pub table: DropIndexTable,
+}
+
+/// How `DROP TABLE` is rendered.
+#[rapidquery_macros::define_options]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DropTableFeatures {
+    /// Whether `IF EXISTS` is supported.
+    pub if_exists: bool,
+
+    /// SQL clause emitted for `CASCADE`, or `None` if unsupported.
+    ///
+    /// Some dialects use a different spelling, such as
+    /// `CASCADE CONSTRAINTS`.
+    pub cascade: Option<&'static str>,
+
+    /// Whether `RESTRICT` is supported.
+    pub restrict: bool,
 }
 
 /// How `ALTER TABLE` is rendered.

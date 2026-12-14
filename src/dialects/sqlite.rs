@@ -39,6 +39,8 @@ const CONFIG: abc::Config = abc::Config {
         table: abc::DropIndexTable::NameOnly,
     },
 
+    drop_table_features: abc::DropTableFeatures { if_exists: true, cascade: None, restrict: false },
+
     column_features: abc::ColumnFeatures {
         auto_increment: Some("AUTOINCREMENT"),
         features: abc::ColumnFeatureFlags::GENERATED,

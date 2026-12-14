@@ -40,6 +40,12 @@ const CONFIG: abc::Config = abc::Config {
         table: abc::DropIndexTable::NameOnly,
     },
 
+    drop_table_features: abc::DropTableFeatures {
+        if_exists: true,
+        cascade: Some("CASCADE"),
+        restrict: true,
+    },
+
     column_features: abc::ColumnFeatures {
         auto_increment: Some("GENERATED ALWAYS AS IDENTITY"),
         features: abc::ColumnFeatureFlags::GENERATED,
