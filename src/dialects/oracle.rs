@@ -66,6 +66,7 @@ const CONFIG: abc::Config = abc::Config {
         ),
         r#struct: template::Template::new("CREATE TYPE {name} AS OBJECT ({fields})"),
     },
+    drop_sequence: true,
 };
 
 impl abc::DialectExt for Oracle {

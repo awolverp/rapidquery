@@ -87,6 +87,11 @@ pub struct PyCreateType(pub(super) ddl::CreateType);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PyCreateSequence(pub(super) ddl::CreateSequence);
 
+/// Represents a `DROP SEQUENCE` statement. Wraps [`DropSequence`](struct@crate::ast::ddl::DropSequence).
+#[rapidquery_macros::pyclass("rapidquery.ddl.DropSequence", extends=PyDataDefinitionLanguage, eq, hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PyDropSequence(pub(super) ddl::DropSequence);
+
 #[pyo3::pymethods]
 impl PyCreateSchema {
     #[new]
@@ -1464,6 +1469,48 @@ impl PyCreateSequence {
     #[getter]
     fn cycle(&self) -> Option<bool> {
         self.0.cycle
+    }
+
+    /// Render this statement as raw SQL.
+    fn to_sql(
+        &self,
+        dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
+    ) -> error::Result<String> {
+        use crate::traits::write_sql::Buffered;
+
+        Buffered::from_write_sql(dialect.py(), 128, &self.0, dialect.get().as_ref())
+            .map(Buffered::into_string)
+    }
+
+    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
+        use crate::traits::PythonRepr;
+
+        let fmt = slf.0.python_repr(slf.py())?;
+        Ok(fmt.into_string())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyDropSequence {
+    #[new]
+    #[pyo3(signature=(name, *, if_exists=false))]
+    fn new(
+        name: from_pyobject::IntoIdent,
+        if_exists: bool,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        let result = ddl::DropSequence { name: name.0, if_exists };
+
+        Ok(pyo3::PyClassInitializer::from(PyDataDefinitionLanguage).add_subclass(Self(result)))
+    }
+
+    #[getter]
+    fn name(&self) -> expr::Expr {
+        expr::Expr::new(self.0.name.clone())
+    }
+
+    #[getter]
+    fn if_exists(&self) -> bool {
+        self.0.if_exists
     }
 
     /// Render this statement as raw SQL.

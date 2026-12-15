@@ -840,3 +840,36 @@ class CreateSequence(DataDefinitionLanguage):
     @property
     def cycle(self) -> bool | None:
         """Whether cycling is enabled (``True``), disabled (``False``), or omitted (``None``)."""
+
+@typing.final
+class DropSequence(DataDefinitionLanguage):
+    """``DROP SEQUENCE`` statement.
+
+    Examples:
+        >>> from rapidquery.ddl import DropSequence
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> DropSequence("order_seq").to_sql(PostgreSQL())
+        'DROP SEQUENCE "order_seq"'
+    """
+
+    def __new__(
+        cls: type[Self],
+        name: _IntoIdent,
+        *,
+        if_exists: bool = False,
+    ) -> Self:
+        """Construct a ``DROP SEQUENCE`` statement.
+
+        Args:
+            name: Sequence name identifier. A multipart name is allowed.
+            if_exists: Emit ``IF EXISTS``.
+        """
+        ...
+
+    @property
+    def name(self) -> Ident:
+        """Sequence identifier."""
+
+    @property
+    def if_exists(self) -> bool:
+        """Whether the statement writes ``IF EXISTS``."""

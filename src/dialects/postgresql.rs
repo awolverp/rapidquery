@@ -62,6 +62,7 @@ const CONFIG: abc::Config = abc::Config {
         r#enum: template::Template::new("CREATE TYPE {name} AS ENUM ({values})"),
         r#struct: template::Template::new("CREATE TYPE {name} AS ({fields})"),
     },
+    drop_sequence: true,
 };
 
 impl abc::DialectExt for PostgreSQL {

@@ -178,3 +178,62 @@ class TestCreateSequenceSQL:
         bad = ddl.CreateSequence(expr.Ident("app", expr.Asterisk), if_not_exists=True)
         with pytest.raises(WriteSQLError, match="invalid sequence name"):
             _ = bad.to_sql(dialects.MsSQL())
+
+
+class TestDropSequence:
+    def test_defaults_and_getters(self):
+        stmt = ddl.DropSequence("order_seq")
+        assert isinstance(stmt, ddl.DataDefinitionLanguage)
+        assert stmt.name == expr.Ident("order_seq")
+        assert stmt.if_exists is False
+
+        qualified = ddl.DropSequence(expr.Ident("app", "order_seq"), if_exists=True)
+        assert qualified.name == expr.Ident("app", "order_seq")
+        assert qualified.if_exists is True
+
+    def test_validation_and_signature(self):
+        with pytest.raises(ValueError):
+            _ = ddl.DropSequence("")
+
+        with pytest.raises(TypeError):
+            _ = ddl.DropSequence(["app", "order_seq"])  # type: ignore[arg-type]
+
+        with pytest.raises(TypeError):
+            _ = ddl.DropSequence("order_seq", True)  # type: ignore[misc]
+
+    def test_eq_hash_and_repr(self):
+        a = ddl.DropSequence("order_seq")
+        b = ddl.DropSequence(expr.Ident("order_seq"))
+        c = ddl.DropSequence("order_seq", if_exists=True)
+        d = ddl.DropSequence("other_seq")
+
+        assert a == b
+        assert hash(a) == hash(b)
+        assert a != c
+        assert a != d
+        assert a != "order_seq"
+        assert len({a, b, c, d}) == 3
+
+        assert repr(a) == 'DropSequence(Ident("order_seq"))'
+        assert repr(c) == 'DropSequence(Ident("order_seq"), if_exists=True)'
+
+    def test_to_sql_all_dialects(self, dialect: dialects.Dialect):
+        stmt = ddl.DropSequence("order_seq")
+        stmt_if_exists = ddl.DropSequence(expr.Ident("app", "order_seq"), if_exists=True)
+
+        if isinstance(dialect, (dialects.PostgreSQL, dialects.DuckDB, dialects.Oracle)):
+            assert stmt.to_sql(dialect) == 'DROP SEQUENCE "order_seq"'
+            assert stmt_if_exists.to_sql(dialect) == 'DROP SEQUENCE IF EXISTS "app"."order_seq"'
+        elif isinstance(dialect, dialects.MsSQL):
+            assert stmt.to_sql(dialect) == "DROP SEQUENCE [order_seq]"
+            assert stmt_if_exists.to_sql(dialect) == "DROP SEQUENCE IF EXISTS [app].[order_seq]"
+        else:
+            with pytest.raises(WriteSQLError, match="DROP SEQUENCE is not supported"):
+                _ = stmt.to_sql(dialect)
+            with pytest.raises(WriteSQLError, match="DROP SEQUENCE is not supported"):
+                _ = stmt_if_exists.to_sql(dialect)
+
+    def test_three_part_name(self):
+        stmt = ddl.DropSequence(expr.Ident("db", "dbo", "order_seq"), if_exists=True)
+        assert stmt.to_sql(dialects.MsSQL()) == "DROP SEQUENCE IF EXISTS [db].[dbo].[order_seq]"
+        assert stmt.to_sql(dialects.DuckDB()) == 'DROP SEQUENCE IF EXISTS "db"."dbo"."order_seq"'
