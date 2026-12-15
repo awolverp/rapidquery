@@ -64,6 +64,7 @@ const CONFIG: abc::Config = abc::Config {
         r#enum: template::Template::empty(),
         r#struct: template::Template::empty(),
     },
+    drop_sequence: false,
 };
 
 impl abc::DialectExt for MySQL {

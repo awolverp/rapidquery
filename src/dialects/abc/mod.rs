@@ -385,6 +385,9 @@ pub struct Config {
 
     /// Features supported for `CREATE TYPE`.
     pub create_type_features: CreateTypeFeatures,
+
+    /// Whether `DROP SEQUENCE [IF EXISTS]` is supported.
+    pub drop_sequence: bool,
 }
 
 /// See [`DialectExt::supports_data_type`] for details

@@ -183,4 +183,6 @@ pub mod ddl_mod {
     // Sequence
     #[pymodule_export]
     use ddl::PyCreateSequence;
+    #[pymodule_export]
+    use ddl::PyDropSequence;
 }

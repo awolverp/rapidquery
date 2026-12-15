@@ -698,3 +698,16 @@ pub struct CreateSequence {
     /// will be the minvalue or maxvalue, respectively.
     pub cycle: Option<bool>,
 }
+
+/// Represents a `DROP SEQUENCE` statement.
+///
+/// ```ignore
+/// DROP SEQUENCE [IF EXISTS] <name>;
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DropSequence {
+    /// Sequence name
+    pub name: expr::Ident,
+    /// Emits `IF EXISTS`
+    pub if_exists: bool,
+}

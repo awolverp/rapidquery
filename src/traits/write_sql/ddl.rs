@@ -845,3 +845,27 @@ impl super::WriteSQL for ddl::CreateSequence {
         Ok(())
     }
 }
+
+impl super::WriteSQL for ddl::DropSequence {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        if !dialect.config().drop_sequence {
+            return Err(error::Error::write_sql_error(
+                "DROP SEQUENCE is not supported by this dialect",
+            ));
+        }
+
+        out.write_str("DROP SEQUENCE ");
+
+        if self.if_exists {
+            out.write_str("IF EXISTS ");
+        }
+
+        self.name.write_sql(dialect, out)?;
+
+        Ok(())
+    }
+}
