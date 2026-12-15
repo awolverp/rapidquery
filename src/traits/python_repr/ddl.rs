@@ -338,3 +338,24 @@ impl super::PythonRepr for ddl::CreateType {
         Ok(fmt)
     }
 }
+
+impl super::PythonRepr for ddl::CreateSequence {
+    type Error = pyo3::PyErr;
+
+    fn python_repr(
+        &self,
+        py: pyo3::Python,
+    ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
+        let mut fmt = rapidquery_internal::repr::ReprFormatter::new_call("CreateSequence");
+
+        fmt.positional(self.name.python_repr(py)?)
+            .keyword_true("if_not_exists", self.if_not_exists)
+            .keyword("start_with", self.start_with)
+            .keyword("increment_by", self.increment_by)
+            .keyword("min_value", self.min_value)
+            .keyword("max_value", self.max_value)
+            .keyword("cycle", self.cycle);
+
+        Ok(fmt)
+    }
+}

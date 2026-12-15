@@ -40,12 +40,7 @@ smallvec = { version = "1.16.0", default-features = false }
 uuid = { version = "1.26.1", default-features = false }
 
 strum = { version = "0.28.0", default-features = false, features = ["derive"] }
-thiserror = { version = "2.0.21", default-features = false }
 whichever = { version = "0.9.1", default-features = false }
-
-# ONLY for inspiring the source
-sea-query = { version = "1.0.2", default-features = false }
-sqlparser = { version = "0.62.0", default-features = false }
 
 [build-dependencies]
 pyo3-build-config = { workspace = true }

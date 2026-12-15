@@ -62,6 +62,44 @@ const CONFIG: abc::Config = abc::Config {
     },
 };
 
+impl MsSQL {
+    /// Builds `IF OBJECT_ID(N'...', <object_type>) IS NULL BEGIN ...; END;` wrapper strings.
+    fn object_id_wrap_by(
+        &self,
+        name: &crate::ast::expr::Ident,
+        object_type: &str,
+        object_kind: &str,
+    ) -> crate::error::Result<(String, String)> {
+        use abc::DialectExt;
+
+        let mut ident = String::new();
+        for (index, part) in name.parts().iter().enumerate() {
+            if index > 0 {
+                ident.push('.');
+            }
+            match part {
+                crate::ast::expr::IdentPart::Quote(s) | crate::ast::expr::IdentPart::Unquote(s) => {
+                    // MsSQL expects a string literal for `OBJECT_ID`, not bracketed identifiers.
+                    ident.push_str(s);
+                }
+                crate::ast::expr::IdentPart::Asterisk => {
+                    return Err(crate::error::Error::write_sql_error(format!(
+                        "invalid {object_kind} name `*`"
+                    )));
+                }
+            }
+        }
+
+        let mut start = String::from("IF OBJECT_ID(");
+        self.write_string_literal(&mut start, &ident);
+        start.push_str(", ");
+        start.push_str(object_type);
+        start.push_str(") IS NULL BEGIN ");
+
+        Ok((start, String::from("; END;")))
+    }
+}
+
 impl abc::DialectExt for MsSQL {
     #[inline(always)]
     fn name(&self) -> &'static str {
@@ -137,40 +175,36 @@ impl abc::DialectExt for MsSQL {
         name: &crate::ast::expr::Ident,
         if_not_exists: bool,
     ) -> crate::error::Result<crate::dialects::abc::CreateTableFeatures> {
-        let mut if_not_exists_enum = abc::CreateTableIfNotExists::Standard;
-
-        if if_not_exists {
-            let mut ident = String::new();
-            for (index, part) in name.parts().iter().enumerate() {
-                if index > 0 {
-                    ident.push('.');
-                }
-                match part {
-                    crate::ast::expr::IdentPart::Quote(s) => {
-                        // MsSQL expects string literal for OBJECT_ID function, not a identifier
-                        let mut tmp = String::with_capacity(s.len());
-                        self.write_string_literal(&mut tmp, s);
-                        ident.push_str(&tmp[2..tmp.len() - 1]);
-                    }
-                    crate::ast::expr::IdentPart::Unquote(s) => ident.push_str(s),
-                    crate::ast::expr::IdentPart::Asterisk => {
-                        return Err(crate::error::Error::write_sql_error("invalid table name `*`"));
-                    }
-                }
-            }
-
-            let mut start = String::from("IF OBJECT_ID(");
-            self.write_string_literal(&mut start, &ident);
-            start.push_str(", 'U') IS NULL BEGIN ");
-
-            if_not_exists_enum = abc::CreateTableIfNotExists::WrapBy(start, String::from("; END;"));
-        }
+        let if_not_exists_enum = if if_not_exists {
+            let (start, end) = self.object_id_wrap_by(name, "'U'", "table")?;
+            abc::CreateTableIfNotExists::WrapBy(start, end)
+        } else {
+            abc::CreateTableIfNotExists::Standard
+        };
 
         Ok(abc::CreateTableFeatures {
             temporary: None,
             comment: false,
             if_not_exists: if_not_exists_enum,
         })
+    }
+
+    fn create_sequence_features(
+        &self,
+        name: &crate::ast::expr::Ident,
+        if_not_exists: bool,
+    ) -> crate::error::Result<Option<abc::CreateSequenceFeatures>> {
+        let if_not_exists_enum = if if_not_exists {
+            let (start, end) = self.object_id_wrap_by(name, "'SO'", "sequence")?;
+            abc::CreateSequenceIfNotExists::WrapBy(start, end)
+        } else {
+            abc::CreateSequenceIfNotExists::Standard
+        };
+
+        Ok(Some(abc::CreateSequenceFeatures {
+            keyword_spacing: true,
+            if_not_exists: if_not_exists_enum,
+        }))
     }
 }
 

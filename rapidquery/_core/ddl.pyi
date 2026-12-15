@@ -771,3 +771,72 @@ class CreateType(DataDefinitionLanguage):
     @property
     def data_type(self) -> str | list[str] | dict[str, str]:
         """Type definition (``str`` for alias, ``tuple`` for enum, ``dict`` for struct)."""
+
+@typing.final
+class CreateSequence(DataDefinitionLanguage):
+    """``CREATE SEQUENCE`` statement.
+
+    Examples:
+        >>> from rapidquery.ddl import CreateSequence
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> CreateSequence("order_seq", start_with=100, increment_by=5).to_sql(PostgreSQL())
+        'CREATE SEQUENCE "order_seq" START WITH 100 INCREMENT BY 5'
+    """
+
+    def __new__(
+        cls: type[Self],
+        name: _IntoIdent,
+        *,
+        if_not_exists: bool = False,
+        start_with: int | None = None,
+        increment_by: int | None = None,
+        min_value: int | None = None,
+        max_value: int | None = None,
+        cycle: bool | None = None,
+    ) -> Self:
+        """Construct a ``CREATE SEQUENCE`` statement.
+
+        Args:
+            name: Sequence name identifier.
+            if_not_exists: Emit ``IF NOT EXISTS`` (on MsSQL, wraps with
+                ``IF OBJECT_ID(..., 'SO') IS NULL BEGIN ...; END;``).
+            start_with: Initial sequence value (``START WITH <n>``).
+            increment_by: Step added on each sequence advance (``INCREMENT BY <n>``;
+                must not be ``0``).
+            min_value: Minimum allowed sequence value (``MINVALUE <n>``).
+            max_value: Maximum allowed sequence value (``MAXVALUE <n>``).
+            cycle: Emit ``CYCLE`` when ``True``, ``NO CYCLE`` (or ``NOCYCLE`` on
+                Oracle) when ``False``, or omit the clause when ``None``.
+
+        Raises:
+            ValueError: If ``increment_by`` is ``0``, or ``min_value > max_value``.
+        """
+        ...
+
+    @property
+    def name(self) -> Ident:
+        """Sequence identifier."""
+
+    @property
+    def if_not_exists(self) -> bool:
+        """Whether ``IF NOT EXISTS`` is enabled."""
+
+    @property
+    def start_with(self) -> int | None:
+        """Initial sequence value, or ``None``."""
+
+    @property
+    def increment_by(self) -> int | None:
+        """Step value added per advance, or ``None``."""
+
+    @property
+    def min_value(self) -> int | None:
+        """Minimum sequence value, or ``None``."""
+
+    @property
+    def max_value(self) -> int | None:
+        """Maximum sequence value, or ``None``."""
+
+    @property
+    def cycle(self) -> bool | None:
+        """Whether cycling is enabled (``True``), disabled (``False``), or omitted (``None``)."""

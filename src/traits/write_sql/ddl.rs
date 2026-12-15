@@ -780,3 +780,68 @@ impl super::WriteSQL for ddl::CreateType {
         Ok(())
     }
 }
+
+impl super::WriteSQL for ddl::CreateSequence {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let Some(features) = dialect.create_sequence_features(&self.name, self.if_not_exists)?
+        else {
+            return Err(error::Error::write_sql_error(
+                "CREATE SEQUENCE is not supported by this dialect",
+            ));
+        };
+
+        if self.if_not_exists
+            && let dialects::abc::CreateSequenceIfNotExists::WrapBy(start, _) =
+                &features.if_not_exists
+        {
+            out.write_str(start.as_str());
+        }
+
+        out.write_str("CREATE SEQUENCE ");
+
+        if self.if_not_exists
+            && matches!(features.if_not_exists, dialects::abc::CreateSequenceIfNotExists::Standard)
+        {
+            out.write_str("IF NOT EXISTS ");
+        }
+
+        self.name.write_sql(dialect, out)?;
+
+        if let Some(start) = self.start_with {
+            out.write_str(" START WITH ");
+            out.write_int(start);
+        }
+        if let Some(increment) = self.increment_by {
+            out.write_str(" INCREMENT BY ");
+            out.write_int(increment);
+        }
+        if let Some(min) = self.min_value {
+            out.write_str(" MINVALUE ");
+            out.write_int(min);
+        }
+        if let Some(max) = self.max_value {
+            out.write_str(" MAXVALUE ");
+            out.write_int(max);
+        }
+        match self.cycle {
+            Some(true) => out.write_str(" CYCLE"),
+            Some(false) => {
+                out.write_str(if features.keyword_spacing { " NO CYCLE" } else { " NOCYCLE" });
+            }
+            None => {}
+        }
+
+        if self.if_not_exists
+            && let dialects::abc::CreateSequenceIfNotExists::WrapBy(_, end) =
+                &features.if_not_exists
+        {
+            out.write_str(end.as_str());
+        }
+
+        Ok(())
+    }
+}

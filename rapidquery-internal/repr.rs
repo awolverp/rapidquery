@@ -45,6 +45,12 @@ impl WriteRepr for bool {
     }
 }
 
+impl WriteRepr for i64 {
+    fn write_repr(self, buf: &mut String) {
+        buf.push_str(itoa::Buffer::new().format(self));
+    }
+}
+
 /// Text inserted with no quoting or escaping.
 pub struct Raw<'a>(pub &'a str);
 

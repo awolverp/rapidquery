@@ -1,0 +1,180 @@
+import pytest
+
+from rapidquery import ddl, dialects, expr
+from rapidquery.exceptions import WriteSQLError
+
+
+class TestCreateSequenceBasics:
+    def test_defaults_and_getters(self):
+        stmt = ddl.CreateSequence("order_seq")
+        assert isinstance(stmt, ddl.DataDefinitionLanguage)
+        assert stmt.name == expr.Ident("order_seq")
+        assert stmt.if_not_exists is False
+        assert stmt.start_with is None
+        assert stmt.increment_by is None
+        assert stmt.min_value is None
+        assert stmt.max_value is None
+        assert stmt.cycle is None
+
+    def test_all_arguments_and_getters(self):
+        stmt = ddl.CreateSequence(
+            expr.Ident("app", "order_seq"),
+            if_not_exists=True,
+            start_with=1000,
+            increment_by=5,
+            min_value=1000,
+            max_value=999999,
+            cycle=True,
+        )
+        assert stmt.name == expr.Ident("app", "order_seq")
+        assert stmt.if_not_exists is True
+        assert stmt.start_with == 1000
+        assert stmt.increment_by == 5
+        assert stmt.min_value == 1000
+        assert stmt.max_value == 999999
+        assert stmt.cycle is True
+
+        no_cycle = ddl.CreateSequence("seq", cycle=False, min_value=5, max_value=5)
+        assert no_cycle.cycle is False
+        assert no_cycle.min_value == 5
+        assert no_cycle.max_value == 5
+
+    def test_repr(self):
+        minimal = ddl.CreateSequence("order_seq")
+        assert repr(minimal) == 'CreateSequence(Ident("order_seq"))'
+
+        full = ddl.CreateSequence(
+            "order_seq",
+            if_not_exists=True,
+            start_with=1,
+            increment_by=-2,
+            min_value=-100,
+            max_value=100,
+            cycle=False,
+        )
+        assert (
+            repr(full)
+            == 'CreateSequence(Ident("order_seq"), if_not_exists=True, start_with=1, increment_by=-2, min_value=-100, max_value=100, cycle=False)'
+        )
+
+        with_cycle = ddl.CreateSequence("order_seq", cycle=True)
+        assert repr(with_cycle) == 'CreateSequence(Ident("order_seq"), cycle=True)'
+
+    def test_eq_and_hash(self):
+        a = ddl.CreateSequence("order_seq", start_with=1, increment_by=2, cycle=True)
+        b = ddl.CreateSequence(expr.Ident("order_seq"), start_with=1, increment_by=2, cycle=True)
+        c = ddl.CreateSequence("order_seq", start_with=1, increment_by=3, cycle=True)
+        d = ddl.CreateSequence("order_seq", start_with=1, increment_by=2, cycle=False)
+        e = ddl.CreateSequence("order_seq", if_not_exists=True, start_with=1, increment_by=2, cycle=True)
+
+        assert a == b
+        assert hash(a) == hash(b)
+        assert a != c
+        assert a != d
+        assert a != e
+        assert a != "order_seq"
+        assert len({a, b, c, d, e}) == 4
+
+    def test_validation_errors(self):
+        with pytest.raises(ValueError, match="increment_by cannot be zero"):
+            _ = ddl.CreateSequence("seq", increment_by=0)
+
+        with pytest.raises(ValueError, match="min_value cannot be greater than max_value"):
+            _ = ddl.CreateSequence("seq", min_value=10, max_value=5)
+
+        with pytest.raises(ValueError):
+            _ = ddl.CreateSequence("")
+
+
+class TestCreateSequenceSQL:
+    def test_minimal_all_dialects(self, dialect: dialects.Dialect):
+        stmt = ddl.CreateSequence("order_seq")
+
+        if isinstance(dialect, (dialects.PostgreSQL, dialects.DuckDB, dialects.Oracle)):
+            assert stmt.to_sql(dialect) == 'CREATE SEQUENCE "order_seq"'
+        elif isinstance(dialect, dialects.MsSQL):
+            assert stmt.to_sql(dialect) == "CREATE SEQUENCE [order_seq]"
+        else:
+            with pytest.raises(WriteSQLError, match="CREATE SEQUENCE is not supported"):
+                _ = stmt.to_sql(dialect)
+
+    def test_full_options_all_dialects(self, dialect: dialects.Dialect):
+        stmt = ddl.CreateSequence(
+            expr.Ident("app", "order_seq"),
+            if_not_exists=True,
+            start_with=1000,
+            increment_by=5,
+            min_value=1000,
+            max_value=999999,
+            cycle=True,
+        )
+
+        if isinstance(dialect, (dialects.PostgreSQL, dialects.DuckDB, dialects.Oracle)):
+            assert stmt.to_sql(dialect) == (
+                'CREATE SEQUENCE IF NOT EXISTS "app"."order_seq" '
+                "START WITH 1000 INCREMENT BY 5 MINVALUE 1000 MAXVALUE 999999 CYCLE"
+            )
+        elif isinstance(dialect, dialects.MsSQL):
+            assert stmt.to_sql(dialect) == (
+                "IF OBJECT_ID(N'app.order_seq', 'SO') IS NULL BEGIN "
+                "CREATE SEQUENCE [app].[order_seq] START WITH 1000 INCREMENT BY 5 MINVALUE 1000 MAXVALUE 999999 CYCLE; END;"
+            )
+        else:
+            with pytest.raises(WriteSQLError, match="CREATE SEQUENCE is not supported"):
+                _ = stmt.to_sql(dialect)
+
+    def test_no_cycle_keyword_spacing_all_dialects(self, dialect: dialects.Dialect):
+        stmt = ddl.CreateSequence("order_seq", cycle=False)
+
+        if isinstance(dialect, (dialects.PostgreSQL, dialects.DuckDB)):
+            assert stmt.to_sql(dialect) == 'CREATE SEQUENCE "order_seq" NO CYCLE'
+        elif isinstance(dialect, dialects.Oracle):
+            assert stmt.to_sql(dialect) == 'CREATE SEQUENCE "order_seq" NOCYCLE'
+        elif isinstance(dialect, dialects.MsSQL):
+            assert stmt.to_sql(dialect) == "CREATE SEQUENCE [order_seq] NO CYCLE"
+        else:
+            with pytest.raises(WriteSQLError, match="CREATE SEQUENCE is not supported"):
+                _ = stmt.to_sql(dialect)
+
+    def test_negative_values_and_descending_sequence(self):
+        stmt = ddl.CreateSequence(
+            "desc_seq",
+            start_with=0,
+            increment_by=-1,
+            min_value=-100,
+            max_value=0,
+            cycle=False,
+        )
+        assert (
+            stmt.to_sql(dialects.PostgreSQL())
+            == 'CREATE SEQUENCE "desc_seq" START WITH 0 INCREMENT BY -1 MINVALUE -100 MAXVALUE 0 NO CYCLE'
+        )
+        assert (
+            stmt.to_sql(dialects.DuckDB())
+            == 'CREATE SEQUENCE "desc_seq" START WITH 0 INCREMENT BY -1 MINVALUE -100 MAXVALUE 0 NO CYCLE'
+        )
+        assert (
+            stmt.to_sql(dialects.Oracle())
+            == 'CREATE SEQUENCE "desc_seq" START WITH 0 INCREMENT BY -1 MINVALUE -100 MAXVALUE 0 NOCYCLE'
+        )
+        assert (
+            stmt.to_sql(dialects.MsSQL())
+            == "CREATE SEQUENCE [desc_seq] START WITH 0 INCREMENT BY -1 MINVALUE -100 MAXVALUE 0 NO CYCLE"
+        )
+
+    def test_mssql_if_not_exists_quoting_and_asterisk(self):
+        quoted = ddl.CreateSequence("o'reilly", if_not_exists=True)
+        assert (
+            quoted.to_sql(dialects.MsSQL())
+            == "IF OBJECT_ID(N'o''reilly', 'SO') IS NULL BEGIN CREATE SEQUENCE [o'reilly]; END;"
+        )
+
+        unquoted = ddl.CreateSequence(expr.Ident(expr.Unquote("dbo"), "order_seq"), if_not_exists=True)
+        assert (
+            unquoted.to_sql(dialects.MsSQL())
+            == "IF OBJECT_ID(N'dbo.order_seq', 'SO') IS NULL BEGIN CREATE SEQUENCE dbo.[order_seq]; END;"
+        )
+
+        bad = ddl.CreateSequence(expr.Ident("app", expr.Asterisk), if_not_exists=True)
+        with pytest.raises(WriteSQLError, match="invalid sequence name"):
+            _ = bad.to_sql(dialects.MsSQL())

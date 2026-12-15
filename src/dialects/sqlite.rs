@@ -82,4 +82,13 @@ impl abc::DialectExt for SQLite {
             _ => abc::BinaryOperatorSyntax::Infix(operator.as_ref()),
         }
     }
+
+    #[inline]
+    fn create_sequence_features(
+        &self,
+        _name: &crate::ast::expr::Ident,
+        _if_not_exists: bool,
+    ) -> crate::error::Result<Option<crate::dialects::abc::CreateSequenceFeatures>> {
+        Ok(None)
+    }
 }

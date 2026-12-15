@@ -179,4 +179,8 @@ pub mod ddl_mod {
     // Type
     #[pymodule_export]
     use ddl::PyCreateType;
+
+    // Sequence
+    #[pymodule_export]
+    use ddl::PyCreateSequence;
 }
