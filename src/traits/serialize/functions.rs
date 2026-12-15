@@ -161,11 +161,12 @@ pub(super) unsafe fn write_uuid<W: RqWrite>(
 ) -> error::Result<()> {
     use crate::dialects::DialectExt;
 
-    let Some(tmpl) = &cfg.config().uuid else {
+    let tmpl = &cfg.config().uuid;
+    if tmpl.is_empty() {
         return Err(error::Error::write_sql_error(
             "UUID literals are not supported by this dialect",
         ));
-    };
+    }
 
     let text = {
         // uuid.UUID
@@ -380,11 +381,12 @@ pub(super) unsafe fn write_array<W: RqWrite, S: super::Serialize>(
 ) -> error::Result<()> {
     use crate::dialects::DialectExt;
 
-    let Some(tmpl) = &dialect.config().array else {
+    let tmpl = &dialect.config().array;
+    if tmpl.is_empty() {
         return Err(error::Error::write_sql_error(
             "ARRAY literals are not supported by this dialect",
         ));
-    };
+    }
 
     let (len, getter): (
         isize,

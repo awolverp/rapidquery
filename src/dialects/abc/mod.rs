@@ -295,14 +295,14 @@ pub struct Config {
     /// inside string literals (e.g. MySQL, Hive, Spark, or PostgreSQL `E'...'`).
     pub string: template::Template<1>,
 
-    /// How a UUID literal is spelled
-    pub uuid: Option<template::Template<1>>,
+    /// How a UUID literal is spelled, or [`template::Template::empty()`] if unsupported.
+    pub uuid: template::Template<1>,
 
     /// How a bytes is spelled
     pub bytes: template::Template<1>,
 
-    /// The way dialect accepts array values e.g. `ARRAY[{}]`
-    pub array: Option<template::Template<1>>,
+    /// The way dialect accepts array values e.g. `ARRAY[{}]`, or [`template::Template::empty()`] if unsupported.
+    pub array: template::Template<1>,
 
     /// The way dialect supports `{IGNORE|RESPECT} NULLS` expressions in functions.
     ///
@@ -367,6 +367,9 @@ pub struct Config {
 
     /// Features supported for `ALTER TABLE`.
     pub alter_table_features: AlterTableFeatures,
+
+    /// Features supported for `CREATE TYPE`.
+    pub create_type_features: CreateTypeFeatures,
 }
 
 /// See [`DialectExt::supports_data_type`] for details
@@ -544,4 +547,30 @@ pub struct AlterTableFeatures {
 
     /// Whether `ALTER TABLE ... DROP CONSTRAINT <name>` is supported.
     pub drop_constraint: bool,
+}
+
+/// How `CREATE TYPE` is rendered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateTypeFeatures {
+    /// Template for scalar/collection type aliases (`CreateTypeDataType::Type`), or [`template::Template::empty()`] if unsupported.
+    ///
+    /// Keys:
+    /// - `{name}`: type identifier
+    /// - `{type}`: underlying data type
+    pub alias: template::Template<2>,
+
+    /// Template for enumerations (`CreateTypeDataType::Enum`), or [`template::Template::empty()`] if unsupported.
+    ///
+    /// Keys:
+    /// - `{name}`: type identifier
+    /// - `{values}`: comma-separated string literals
+    /// - `{max_len}`: maximum UTF-8 byte length among values (minimum `1`)
+    pub r#enum: template::Template<3>,
+
+    /// Template for composite/struct types (`CreateTypeDataType::Struct`), or [`template::Template::empty()`] if unsupported.
+    ///
+    /// Keys:
+    /// - `{name}`: type identifier
+    /// - `{fields}`: comma-separated `<field_name> <field_type>` definitions
+    pub r#struct: template::Template<2>,
 }

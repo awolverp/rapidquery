@@ -643,3 +643,27 @@ impl AlterTable {
         }
     }
 }
+
+/// `CREATE TYPE` data type
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CreateTypeDataType {
+    /// A simple/collection data type
+    Type(data_type::DataType),
+    /// Enum data type
+    Enum(Vec<arcstr::ArcStr>),
+    /// Struct data type
+    Struct(Vec<(arcstr::ArcStr, data_type::DataType)>),
+}
+
+/// Represents a `CREATE TYPE` statement.
+///
+/// ```ignore
+/// CREATE TYPE <name> AS <data_type>
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CreateType {
+    /// Type name
+    pub name: expr::Ident,
+    /// Data type, which can be a data type, enum, or struct
+    pub data_type: CreateTypeDataType,
+}

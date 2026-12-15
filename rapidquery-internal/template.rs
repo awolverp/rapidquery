@@ -30,6 +30,11 @@ impl<const MAX: usize> Template<MAX> {
         self.tmpl
     }
 
+    #[inline(always)]
+    pub const fn is_empty(&self) -> bool {
+        self.tmpl.is_empty()
+    }
+
     #[cold]
     pub const fn empty() -> Self {
         Self { tmpl: "", matches: [Matches::empty(); MAX], matches_len: 0 }

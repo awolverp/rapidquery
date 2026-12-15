@@ -27,6 +27,7 @@ pub(crate) static mut STD_UUID_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::nu
 pub(crate) static mut STD_DATETIME_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 pub(crate) static mut STD_DATE_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 pub(crate) static mut STD_TIME_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
+pub(crate) static mut STD_MAPPING_TYPE: *mut pyo3::ffi::PyTypeObject = std::ptr::null_mut();
 
 unsafe fn get_type_object_for<T: pyo3::PyTypeInfo>(
     py: pyo3::Python,
@@ -60,7 +61,10 @@ unsafe fn look_up_type_object(
 
 macro_rules! multiple_get_type_object_for {
     ($py:expr, $($type:ty => $name:ident,)*) => {
-        $($name = get_type_object_for::<$type>($py);)*
+        $(
+            $name = get_type_object_for::<$type>($py);
+            debug_assert!(!$name.is_null());
+        )*
     };
 }
 
@@ -115,6 +119,15 @@ fn _initialize_typeref(py: pyo3::Python) {
         STD_UUID_TYPE = look_up_type_object(c"uuid", c"UUID");
 
         look_up_datetime();
+
+        STD_MAPPING_TYPE = look_up_type_object(c"collections.abc", c"Mapping");
+
+        debug_assert!(!STD_DECIMAL_TYPE.is_null());
+        debug_assert!(!STD_UUID_TYPE.is_null());
+        debug_assert!(!STD_DATETIME_TYPE.is_null());
+        debug_assert!(!STD_DATE_TYPE.is_null());
+        debug_assert!(!STD_TIME_TYPE.is_null());
+        debug_assert!(!STD_MAPPING_TYPE.is_null());
     }
 }
 

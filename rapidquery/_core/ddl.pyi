@@ -733,3 +733,41 @@ class AlterTableDropConstraint(AlterTable):
     @property
     def name(self) -> str:
         """Constraint name to drop."""
+
+@typing.final
+class CreateType(DataDefinitionLanguage):
+    """``CREATE TYPE`` statement.
+
+    Supports type aliases, enumerations, and composite/struct types across
+    dialects:
+
+    Examples:
+        >>> from rapidquery.ddl import CreateType
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> CreateType("status", ["pending", "shipped"]).to_sql(PostgreSQL())
+        'CREATE TYPE "status" AS ENUM (E\\'pending\\', E\\'shipped\\')'
+    """
+
+    def __new__(
+        cls: type[Self],
+        name: _IntoIdent,
+        data_type: _IntoDataType | list[str] | dict[str, _IntoDataType],
+    ) -> Self:
+        """Construct a ``CREATE TYPE`` statement.
+
+        Args:
+            name: Type name identifier (optionally schema-qualified).
+            data_type: Base/collection data type string (or ``__data_type__``
+                protocol object) for a type alias, a non-empty list of
+                strings for an ``ENUM`` type, or a non-empty dict of field
+                names to data types for a ``STRUCT`` / composite type.
+        """
+        ...
+
+    @property
+    def name(self) -> Ident:
+        """Type identifier."""
+
+    @property
+    def data_type(self) -> str | list[str] | dict[str, str]:
+        """Type definition (``str`` for alias, ``tuple`` for enum, ``dict`` for struct)."""
