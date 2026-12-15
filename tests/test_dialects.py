@@ -85,6 +85,9 @@ class TestDataTypeCorrection:
             ("integer", "integer"),
             ("string", "TEXT"),
             ("string(12)", "VARCHAR(12)"),
+            ("timestamptz", "TIMESTAMP"),
+            ("timestamp with timezone", "TIMESTAMP"),
+            ("timestamp with time zone", "TIMESTAMP"),
         ),
     )
     def test_mysql(self, data_type: str, expected: str | None):

@@ -92,6 +92,9 @@ impl abc::DialectExt for MySQL {
                 }
             }
             DataTypeKind::Boolean => abc::DataTypeResult::Modified(String::from("TINYINT(1)")),
+            DataTypeKind::TimestampWithTimezone => {
+                abc::DataTypeResult::Modified(String::from("TIMESTAMP"))
+            }
             _ => abc::DataTypeResult::Unsupported,
         }
     }
@@ -136,6 +139,15 @@ impl abc::DialectExt for MySQL {
             comment: true,
             if_not_exists: abc::CreateTableIfNotExists::Standard,
         })
+    }
+
+    #[inline]
+    fn create_sequence_features(
+        &self,
+        _name: &crate::ast::expr::Ident,
+        _if_not_exists: bool,
+    ) -> crate::error::Result<Option<crate::dialects::abc::CreateSequenceFeatures>> {
+        Ok(None)
     }
 }
 
@@ -202,6 +214,14 @@ enum DataTypeKind {
     /// Correct version is `tinyint(1)`
     #[strum(serialize = "bool", serialize = "boolean")]
     Boolean,
+
+    /// The closest version is `timestamp` itself
+    #[strum(
+        serialize = "timestamptz",
+        serialize = "timestamp with timezone",
+        serialize = "timestamp with time zone"
+    )]
+    TimestampWithTimezone,
 
     // There's no way to normalize `timestamp without timezone`
     // or `timestamptz`. MySQL datetime system has differences.

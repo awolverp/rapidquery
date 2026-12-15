@@ -235,6 +235,21 @@ pub trait DialectExt {
             if_not_exists: CreateTableIfNotExists::Standard,
         })
     }
+
+    /// How `CREATE SEQUENCE` is rendered, or `None` if unsupported.
+    #[inline]
+    #[allow(unused_variables)]
+    fn create_sequence_features(
+        &self,
+        name: &crate::ast::expr::Ident,
+        if_not_exists: bool,
+    ) -> crate::error::Result<Option<crate::dialects::abc::CreateSequenceFeatures>> {
+        let ft = CreateSequenceFeatures {
+            keyword_spacing: true,
+            if_not_exists: CreateSequenceIfNotExists::Standard,
+        };
+        Ok(Some(ft))
+    }
 }
 
 /// SQL dialect: quoting, literals, and which syntax is legal.
@@ -573,4 +588,16 @@ pub struct CreateTypeFeatures {
     /// - `{name}`: type identifier
     /// - `{fields}`: comma-separated `<field_name> <field_type>` definitions
     pub r#struct: template::Template<2>,
+}
+
+/// How `CREATE SEQUENCE` is rendered.
+#[rapidquery_macros::define_options]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateSequenceFeatures {
+    /// Whether there is a space between `NO` and the keyword (e.g. `NO CYCLE` vs `NOCYCLE`).
+    pub keyword_spacing: bool,
+
+    /// How `IF NOT EXISTS` is rendered.
+    #[define(enum { Standard, WrapBy(String, String) })]
+    pub if_not_exists: CreateSequenceIfNotExists,
 }

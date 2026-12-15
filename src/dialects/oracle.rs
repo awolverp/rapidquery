@@ -182,6 +182,19 @@ impl abc::DialectExt for Oracle {
             if_not_exists: abc::CreateTableIfNotExists::Standard,
         })
     }
+
+    #[inline]
+    fn create_sequence_features(
+        &self,
+        _name: &crate::ast::expr::Ident,
+        _if_not_exists: bool,
+    ) -> crate::error::Result<Option<abc::CreateSequenceFeatures>> {
+        // Unlike other dialects, `keyword_spacing` is false
+        Ok(Some(abc::CreateSequenceFeatures {
+            keyword_spacing: false,
+            if_not_exists: abc::CreateSequenceIfNotExists::Standard,
+        }))
+    }
 }
 
 /// Represents data type family.

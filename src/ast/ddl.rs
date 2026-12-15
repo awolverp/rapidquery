@@ -667,3 +667,34 @@ pub struct CreateType {
     /// Data type, which can be a data type, enum, or struct
     pub data_type: CreateTypeDataType,
 }
+
+/// Represents a `CREATE SEQUENCE` statement.
+///
+/// ```ignore
+/// CREATE SEQUENCE [IF NOT EXISTS] <name>
+///     [START WITH <start_with>]
+///     [INCREMENT BY <increment_by>]
+///     [MINVALUE <min_value>]
+///     [MAXVALUE <max_value>]
+///     [ CYCLE | NO CYCLE ]
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CreateSequence {
+    /// Sequence name
+    pub name: expr::Ident,
+    /// Emits `IF NOT EXISTS`
+    pub if_not_exists: bool,
+    /// Allows the sequence to begin anywhere.
+    pub start_with: Option<i64>,
+    /// Value added to the current sequence value to create a new value.
+    pub increment_by: Option<i64>,
+    /// Determines the minimum value a sequence can generate.
+    pub min_value: Option<i64>,
+    /// Determines the maximum value a sequence can generate.
+    pub max_value: Option<i64>,
+    /// Allows the sequence to wrap around when the
+    /// maxvalue or minvalue has been reached by an ascending or descending
+    /// sequence respectively. If the limit is reached, the next number generated
+    /// will be the minvalue or maxvalue, respectively.
+    pub cycle: Option<bool>,
+}
