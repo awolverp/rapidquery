@@ -1,4 +1,5 @@
 from ._core.ddl import (
+    AlterSequence,
     AlterTable,
     AlterTableAddColumn,
     AlterTableAddConstraint,
@@ -26,6 +27,7 @@ from ._core.ddl import (
 )
 
 __all__ = [
+    "AlterSequence",
     "AlterTable",
     "AlterTableAddColumn",
     "AlterTableAddConstraint",

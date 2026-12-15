@@ -196,6 +196,19 @@ impl abc::DialectExt for Oracle {
             if_not_exists: abc::CreateSequenceIfNotExists::Standard,
         }))
     }
+
+    #[inline]
+    fn alter_sequence_features(
+        &self,
+        _name: &crate::ast::expr::Ident,
+        _if_exists: bool,
+    ) -> crate::error::Result<Option<abc::AlterSequenceFeatures>> {
+        Ok(Some(abc::AlterSequenceFeatures {
+            keyword_spacing: false,
+            restart_with: "RESTART START WITH",
+            if_exists: abc::AlterSequenceIfExists::Standard,
+        }))
+    }
 }
 
 /// Represents data type family.

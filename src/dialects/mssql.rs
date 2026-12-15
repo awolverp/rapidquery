@@ -64,12 +64,13 @@ const CONFIG: abc::Config = abc::Config {
 };
 
 impl MsSQL {
-    /// Builds `IF OBJECT_ID(N'...', <object_type>) IS NULL BEGIN ...; END;` wrapper strings.
+    /// Builds `IF OBJECT_ID(N'...', <object_type>) IS [NOT] NULL BEGIN ...; END;` wrapper strings.
     fn object_id_wrap_by(
         &self,
         name: &crate::ast::expr::Ident,
         object_type: &str,
         object_kind: &str,
+        check_is_null: bool,
     ) -> crate::error::Result<(String, String)> {
         use abc::DialectExt;
 
@@ -95,7 +96,7 @@ impl MsSQL {
         self.write_string_literal(&mut start, &ident);
         start.push_str(", ");
         start.push_str(object_type);
-        start.push_str(") IS NULL BEGIN ");
+        start.push_str(if check_is_null { ") IS NULL BEGIN " } else { ") IS NOT NULL BEGIN " });
 
         Ok((start, String::from("; END;")))
     }
@@ -177,7 +178,7 @@ impl abc::DialectExt for MsSQL {
         if_not_exists: bool,
     ) -> crate::error::Result<crate::dialects::abc::CreateTableFeatures> {
         let if_not_exists_enum = if if_not_exists {
-            let (start, end) = self.object_id_wrap_by(name, "'U'", "table")?;
+            let (start, end) = self.object_id_wrap_by(name, "'U'", "table", true)?;
             abc::CreateTableIfNotExists::WrapBy(start, end)
         } else {
             abc::CreateTableIfNotExists::Standard
@@ -196,7 +197,7 @@ impl abc::DialectExt for MsSQL {
         if_not_exists: bool,
     ) -> crate::error::Result<Option<abc::CreateSequenceFeatures>> {
         let if_not_exists_enum = if if_not_exists {
-            let (start, end) = self.object_id_wrap_by(name, "'SO'", "sequence")?;
+            let (start, end) = self.object_id_wrap_by(name, "'SO'", "sequence", true)?;
             abc::CreateSequenceIfNotExists::WrapBy(start, end)
         } else {
             abc::CreateSequenceIfNotExists::Standard
@@ -205,6 +206,25 @@ impl abc::DialectExt for MsSQL {
         Ok(Some(abc::CreateSequenceFeatures {
             keyword_spacing: true,
             if_not_exists: if_not_exists_enum,
+        }))
+    }
+
+    fn alter_sequence_features(
+        &self,
+        name: &crate::ast::expr::Ident,
+        if_exists: bool,
+    ) -> crate::error::Result<Option<abc::AlterSequenceFeatures>> {
+        let if_exists_enum = if if_exists {
+            let (start, end) = self.object_id_wrap_by(name, "'SO'", "sequence", false)?;
+            abc::AlterSequenceIfExists::WrapBy(start, end)
+        } else {
+            abc::AlterSequenceIfExists::Standard
+        };
+
+        Ok(Some(abc::AlterSequenceFeatures {
+            keyword_spacing: true,
+            restart_with: "RESTART WITH",
+            if_exists: if_exists_enum,
         }))
     }
 }

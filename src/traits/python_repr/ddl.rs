@@ -11,7 +11,7 @@ impl super::PythonRepr for ddl::CreateSchema {
 
         fmt.positional(self.name.as_str())
             .keyword_true("if_not_exists", self.if_not_exists)
-            .keyword("authorization", self.authorization.as_ref().map(arcstr::ArcStr::as_str));
+            .keyword("authorization", self.authorization.as_deref());
 
         Ok(fmt)
     }
@@ -98,7 +98,7 @@ impl super::PythonRepr for ddl::CreateIndex {
         if let Some(predicate) = &self.predicate {
             fmt.keyword("predicate", predicate.python_repr(py)?);
         }
-        fmt.keyword("index_type", self.index_type.as_ref().map(arcstr::ArcStr::as_str));
+        fmt.keyword("index_type", self.index_type.as_deref());
 
         Ok(fmt)
     }
@@ -146,7 +146,7 @@ impl super::PythonRepr for ddl::Column {
             fmt.keyword("check", check.python_repr(py)?);
         }
 
-        fmt.keyword("comment", self.comment.as_ref().map(arcstr::ArcStr::as_str))
+        fmt.keyword("comment", self.comment.as_deref())
             .keyword_true("auto_increment", self.auto_increment);
 
         if let Some(generated) = &self.generated {
@@ -154,7 +154,7 @@ impl super::PythonRepr for ddl::Column {
             fmt.keyword("generated_type", generated.generated_type.map(Into::<&'static str>::into));
         }
 
-        fmt.keyword("extra", self.extra.as_ref().map(arcstr::ArcStr::as_str));
+        fmt.keyword("extra", self.extra.as_deref());
 
         Ok(fmt)
     }
@@ -354,7 +354,8 @@ impl super::PythonRepr for ddl::CreateSequence {
             .keyword("increment_by", self.increment_by)
             .keyword("min_value", self.min_value)
             .keyword("max_value", self.max_value)
-            .keyword("cycle", self.cycle);
+            .keyword("cycle", self.cycle)
+            .keyword("extra", self.extra.as_deref());
 
         Ok(fmt)
     }
@@ -370,6 +371,28 @@ impl super::PythonRepr for ddl::DropSequence {
         let mut fmt = rapidquery_internal::repr::ReprFormatter::new_call("DropSequence");
 
         fmt.positional(self.name.python_repr(py)?).keyword_true("if_exists", self.if_exists);
+
+        Ok(fmt)
+    }
+}
+
+impl super::PythonRepr for ddl::AlterSequence {
+    type Error = std::convert::Infallible;
+
+    fn python_repr(
+        &self,
+        py: pyo3::Python,
+    ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
+        let mut fmt = rapidquery_internal::repr::ReprFormatter::new_call("AlterSequence");
+
+        fmt.positional(self.name.python_repr(py)?)
+            .keyword_true("if_exists", self.if_exists)
+            .keyword("start_with", self.start_with)
+            .keyword("increment_by", self.increment_by)
+            .keyword("min_value", self.min_value)
+            .keyword("max_value", self.max_value)
+            .keyword("cycle", self.cycle)
+            .keyword("extra", self.extra.as_deref());
 
         Ok(fmt)
     }
