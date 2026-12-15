@@ -250,6 +250,17 @@ pub trait DialectExt {
         };
         Ok(Some(ft))
     }
+
+    /// How `ALTER SEQUENCE` is rendered, or `None` if unsupported.
+    #[inline]
+    #[allow(unused_variables)]
+    fn alter_sequence_features(
+        &self,
+        name: &crate::ast::expr::Ident,
+        if_exists: bool,
+    ) -> crate::error::Result<Option<crate::dialects::abc::AlterSequenceFeatures>> {
+        Ok(None)
+    }
 }
 
 /// SQL dialect: quoting, literals, and which syntax is legal.
@@ -603,4 +614,19 @@ pub struct CreateSequenceFeatures {
     /// How `IF NOT EXISTS` is rendered.
     #[define(enum { Standard, WrapBy(String, String) })]
     pub if_not_exists: CreateSequenceIfNotExists,
+}
+
+/// How `ALTER SEQUENCE` is rendered.
+#[rapidquery_macros::define_options]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlterSequenceFeatures {
+    /// Whether there is a space between `NO` and the keyword (e.g. `NO CYCLE` vs `NOCYCLE`).
+    pub keyword_spacing: bool,
+
+    /// Keyword prefix emitted for `start_with` (e.g. `"RESTART WITH"` or `"RESTART START WITH"`).
+    pub restart_with: &'static str,
+
+    /// How `IF EXISTS` is rendered.
+    #[define(enum { Standard, WrapBy(String, String) })]
+    pub if_exists: AlterSequenceIfExists,
 }

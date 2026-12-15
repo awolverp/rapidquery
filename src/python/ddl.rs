@@ -92,6 +92,11 @@ pub struct PyCreateSequence(pub(super) ddl::CreateSequence);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PyDropSequence(pub(super) ddl::DropSequence);
 
+/// Represents an `ALTER SEQUENCE` statement. Wraps [`AlterSequence`](struct@crate::ast::ddl::AlterSequence).
+#[rapidquery_macros::pyclass("rapidquery.ddl.AlterSequence", extends=PyDataDefinitionLanguage, eq, hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PyAlterSequence(pub(super) ddl::AlterSequence);
+
 #[pyo3::pymethods]
 impl PyCreateSchema {
     #[new]
@@ -1392,6 +1397,23 @@ impl PyCreateType {
     }
 }
 
+#[inline(always)]
+fn validate_sequence_bounds(
+    increment_by: Option<i64>,
+    min_value: Option<i64>,
+    max_value: Option<i64>,
+) -> error::Result<()> {
+    if increment_by == Some(0) {
+        return Err(error::Error::value_error("increment_by cannot be zero"));
+    }
+    if let (Some(min), Some(max)) = (min_value, max_value)
+        && min > max
+    {
+        return Err(error::Error::value_error("min_value cannot be greater than max_value"));
+    }
+    Ok(())
+}
+
 #[pyo3::pymethods]
 impl PyCreateSequence {
     #[new]
@@ -1403,8 +1425,10 @@ impl PyCreateSequence {
         increment_by=None,
         min_value=None,
         max_value=None,
-        cycle=None
+        cycle=None,
+        extra=None
     ))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         name: from_pyobject::IntoIdent,
         if_not_exists: bool,
@@ -1413,15 +1437,9 @@ impl PyCreateSequence {
         min_value: Option<i64>,
         max_value: Option<i64>,
         cycle: Option<bool>,
+        extra: Option<&str>,
     ) -> error::Result<pyo3::PyClassInitializer<Self>> {
-        if increment_by == Some(0) {
-            return Err(error::Error::value_error("increment_by cannot be zero"));
-        }
-        if let (Some(min), Some(max)) = (min_value, max_value)
-            && min > max
-        {
-            return Err(error::Error::value_error("min_value cannot be greater than max_value"));
-        }
+        validate_sequence_bounds(increment_by, min_value, max_value)?;
 
         let result = ddl::CreateSequence {
             name: name.0,
@@ -1431,6 +1449,7 @@ impl PyCreateSequence {
             min_value,
             max_value,
             cycle,
+            extra: extra.map(arcstr::ArcStr::from),
         };
 
         Ok(pyo3::PyClassInitializer::from(PyDataDefinitionLanguage).add_subclass(Self(result)))
@@ -1469,6 +1488,11 @@ impl PyCreateSequence {
     #[getter]
     fn cycle(&self) -> Option<bool> {
         self.0.cycle
+    }
+
+    #[getter]
+    fn extra(&self) -> Option<&str> {
+        self.0.extra.as_deref()
     }
 
     /// Render this statement as raw SQL.
@@ -1511,6 +1535,118 @@ impl PyDropSequence {
     #[getter]
     fn if_exists(&self) -> bool {
         self.0.if_exists
+    }
+
+    /// Render this statement as raw SQL.
+    fn to_sql(
+        &self,
+        dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
+    ) -> error::Result<String> {
+        use crate::traits::write_sql::Buffered;
+
+        Buffered::from_write_sql(dialect.py(), 128, &self.0, dialect.get().as_ref())
+            .map(Buffered::into_string)
+    }
+
+    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
+        use crate::traits::PythonRepr;
+
+        let fmt = slf.0.python_repr(slf.py())?;
+        Ok(fmt.into_string())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterSequence {
+    #[new]
+    #[pyo3(signature=(
+        name,
+        *,
+        if_exists=false,
+        start_with=None,
+        increment_by=None,
+        min_value=None,
+        max_value=None,
+        cycle=None,
+        extra=None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        name: from_pyobject::IntoIdent,
+        if_exists: bool,
+        start_with: Option<i64>,
+        increment_by: Option<i64>,
+        min_value: Option<i64>,
+        max_value: Option<i64>,
+        cycle: Option<bool>,
+        extra: Option<&str>,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        if start_with.is_none()
+            && increment_by.is_none()
+            && min_value.is_none()
+            && max_value.is_none()
+            && cycle.is_none()
+            && extra.is_none()
+        {
+            return Err(error::Error::value_error(
+                "at least one sequence option or extra clause must be specified",
+            ));
+        }
+
+        validate_sequence_bounds(increment_by, min_value, max_value)?;
+
+        let result = ddl::AlterSequence {
+            name: name.0,
+            if_exists,
+            start_with,
+            increment_by,
+            min_value,
+            max_value,
+            cycle,
+            extra: extra.map(arcstr::ArcStr::from),
+        };
+
+        Ok(pyo3::PyClassInitializer::from(PyDataDefinitionLanguage).add_subclass(Self(result)))
+    }
+
+    #[getter]
+    fn name(&self) -> expr::Expr {
+        expr::Expr::new(self.0.name.clone())
+    }
+
+    #[getter]
+    fn if_exists(&self) -> bool {
+        self.0.if_exists
+    }
+
+    #[getter]
+    fn start_with(&self) -> Option<i64> {
+        self.0.start_with
+    }
+
+    #[getter]
+    fn increment_by(&self) -> Option<i64> {
+        self.0.increment_by
+    }
+
+    #[getter]
+    fn min_value(&self) -> Option<i64> {
+        self.0.min_value
+    }
+
+    #[getter]
+    fn max_value(&self) -> Option<i64> {
+        self.0.max_value
+    }
+
+    #[getter]
+    fn cycle(&self) -> Option<bool> {
+        self.0.cycle
+    }
+
+    #[getter]
+    fn extra(&self) -> Option<&str> {
+        self.0.extra.as_deref()
     }
 
     /// Render this statement as raw SQL.

@@ -677,6 +677,7 @@ pub struct CreateType {
 ///     [MINVALUE <min_value>]
 ///     [MAXVALUE <max_value>]
 ///     [ CYCLE | NO CYCLE ]
+///     [<extra>]
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CreateSequence {
@@ -697,6 +698,39 @@ pub struct CreateSequence {
     /// sequence respectively. If the limit is reached, the next number generated
     /// will be the minvalue or maxvalue, respectively.
     pub cycle: Option<bool>,
+    /// Extra raw SQL appended after the other clauses.
+    pub extra: Option<arcstr::ArcStr>,
+}
+
+/// Represents an `ALTER SEQUENCE` statement.
+///
+/// ```ignore
+/// ALTER SEQUENCE [IF EXISTS] <name>
+///     [INCREMENT BY <increment_by>]
+///     [MINVALUE <min_value>]
+///     [MAXVALUE <max_value>]
+///     [CYCLE | NO CYCLE]
+///     [RESTART WITH <start_with>]
+///     [<extra>]
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AlterSequence {
+    /// Sequence name
+    pub name: expr::Ident,
+    /// Emits `IF EXISTS`
+    pub if_exists: bool,
+    /// Value used in `RESTART [START] WITH <n>`
+    pub start_with: Option<i64>,
+    /// Value added to the current sequence value to create a new value.
+    pub increment_by: Option<i64>,
+    /// Determines the minimum value a sequence can generate.
+    pub min_value: Option<i64>,
+    /// Determines the maximum value a sequence can generate.
+    pub max_value: Option<i64>,
+    /// Allows the sequence to wrap around when `min_value` or `max_value` is reached.
+    pub cycle: Option<bool>,
+    /// Extra raw SQL appended after the other clauses.
+    pub extra: Option<arcstr::ArcStr>,
 }
 
 /// Represents a `DROP SEQUENCE` statement.

@@ -793,6 +793,7 @@ class CreateSequence(DataDefinitionLanguage):
         min_value: int | None = None,
         max_value: int | None = None,
         cycle: bool | None = None,
+        extra: str | None = None,
     ) -> Self:
         """Construct a ``CREATE SEQUENCE`` statement.
 
@@ -807,6 +808,7 @@ class CreateSequence(DataDefinitionLanguage):
             max_value: Maximum allowed sequence value (``MAXVALUE <n>``).
             cycle: Emit ``CYCLE`` when ``True``, ``NO CYCLE`` (or ``NOCYCLE`` on
                 Oracle) when ``False``, or omit the clause when ``None``.
+            extra: Extra raw SQL appended after the other clauses.
 
         Raises:
             ValueError: If ``increment_by`` is ``0``, or ``min_value > max_value``.
@@ -841,6 +843,10 @@ class CreateSequence(DataDefinitionLanguage):
     def cycle(self) -> bool | None:
         """Whether cycling is enabled (``True``), disabled (``False``), or omitted (``None``)."""
 
+    @property
+    def extra(self) -> str | None:
+        """Extra raw SQL, or ``None``."""
+
 @typing.final
 class DropSequence(DataDefinitionLanguage):
     """``DROP SEQUENCE`` statement.
@@ -873,3 +879,80 @@ class DropSequence(DataDefinitionLanguage):
     @property
     def if_exists(self) -> bool:
         """Whether the statement writes ``IF EXISTS``."""
+
+@typing.final
+class AlterSequence(DataDefinitionLanguage):
+    """``ALTER SEQUENCE`` statement.
+
+    Examples:
+        >>> from rapidquery.ddl import AlterSequence
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> AlterSequence("order_seq", increment_by=5, start_with=500).to_sql(PostgreSQL())
+        'ALTER SEQUENCE "order_seq" INCREMENT BY 5 RESTART WITH 500'
+    """
+
+    def __new__(
+        cls: type[Self],
+        name: _IntoIdent,
+        *,
+        if_exists: bool = False,
+        start_with: int | None = None,
+        increment_by: int | None = None,
+        min_value: int | None = None,
+        max_value: int | None = None,
+        cycle: bool | None = None,
+        extra: str | None = None,
+    ) -> Self:
+        """Construct an ``ALTER SEQUENCE`` statement.
+
+        Args:
+            name: Sequence name identifier. A multipart name is allowed.
+            if_exists: Emit ``IF EXISTS`` (on MsSQL, wraps with
+                ``IF OBJECT_ID(..., 'SO') IS NOT NULL BEGIN ...; END;``).
+            start_with: Restart value rendered as ``RESTART WITH <n>`` (or
+                ``RESTART START WITH <n>`` on Oracle).
+            increment_by: New step added on each sequence advance
+                (``INCREMENT BY <n>``; must not be ``0``).
+            min_value: Minimum allowed sequence value (``MINVALUE <n>``).
+            max_value: Maximum allowed sequence value (``MAXVALUE <n>``).
+            cycle: Emit ``CYCLE`` when ``True``, ``NO CYCLE`` (or ``NOCYCLE`` on
+                Oracle) when ``False``, or omit the clause when ``None``.
+            extra: Extra raw SQL appended after the other clauses (for example ``"CACHE 20"``).
+
+        Raises:
+            ValueError: If no option or ``extra`` clause is provided,
+                ``increment_by`` is ``0``, or ``min_value > max_value``.
+        """
+        ...
+
+    @property
+    def name(self) -> Ident:
+        """Sequence identifier."""
+
+    @property
+    def if_exists(self) -> bool:
+        """Whether ``IF EXISTS`` is enabled."""
+
+    @property
+    def start_with(self) -> int | None:
+        """Restart sequence value (``RESTART [START] WITH <n>``), or ``None``."""
+
+    @property
+    def increment_by(self) -> int | None:
+        """Step value added per advance, or ``None``."""
+
+    @property
+    def min_value(self) -> int | None:
+        """Minimum sequence value, or ``None``."""
+
+    @property
+    def max_value(self) -> int | None:
+        """Maximum sequence value, or ``None``."""
+
+    @property
+    def cycle(self) -> bool | None:
+        """Whether cycling is enabled (``True``), disabled (``False``), or omitted (``None``)."""
+
+    @property
+    def extra(self) -> str | None:
+        """Extra raw SQL, or ``None``."""

@@ -781,6 +781,36 @@ impl super::WriteSQL for ddl::CreateType {
     }
 }
 
+#[inline(always)]
+fn write_sequence_options<W: super::SQLWriter>(
+    out: &mut W,
+    increment_by: Option<i64>,
+    min_value: Option<i64>,
+    max_value: Option<i64>,
+    cycle: Option<bool>,
+    keyword_spacing: bool,
+) {
+    if let Some(increment) = increment_by {
+        out.write_str(" INCREMENT BY ");
+        out.write_int(increment);
+    }
+    if let Some(min) = min_value {
+        out.write_str(" MINVALUE ");
+        out.write_int(min);
+    }
+    if let Some(max) = max_value {
+        out.write_str(" MAXVALUE ");
+        out.write_int(max);
+    }
+    match cycle {
+        Some(true) => out.write_str(" CYCLE"),
+        Some(false) => {
+            out.write_str(if keyword_spacing { " NO CYCLE" } else { " NOCYCLE" });
+        }
+        None => {}
+    }
+}
+
 impl super::WriteSQL for ddl::CreateSequence {
     fn write_sql<W: super::SQLWriter>(
         &self,
@@ -815,29 +845,83 @@ impl super::WriteSQL for ddl::CreateSequence {
             out.write_str(" START WITH ");
             out.write_int(start);
         }
-        if let Some(increment) = self.increment_by {
-            out.write_str(" INCREMENT BY ");
-            out.write_int(increment);
-        }
-        if let Some(min) = self.min_value {
-            out.write_str(" MINVALUE ");
-            out.write_int(min);
-        }
-        if let Some(max) = self.max_value {
-            out.write_str(" MAXVALUE ");
-            out.write_int(max);
-        }
-        match self.cycle {
-            Some(true) => out.write_str(" CYCLE"),
-            Some(false) => {
-                out.write_str(if features.keyword_spacing { " NO CYCLE" } else { " NOCYCLE" });
-            }
-            None => {}
+
+        write_sequence_options(
+            out,
+            self.increment_by,
+            self.min_value,
+            self.max_value,
+            self.cycle,
+            features.keyword_spacing,
+        );
+
+        if let Some(extra) = &self.extra {
+            out.write(' ');
+            out.write_str(extra);
         }
 
         if self.if_not_exists
             && let dialects::abc::CreateSequenceIfNotExists::WrapBy(_, end) =
                 &features.if_not_exists
+        {
+            out.write_str(end.as_str());
+        }
+
+        Ok(())
+    }
+}
+
+impl super::WriteSQL for ddl::AlterSequence {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let Some(features) = dialect.alter_sequence_features(&self.name, self.if_exists)? else {
+            return Err(error::Error::write_sql_error(
+                "ALTER SEQUENCE is not supported by this dialect",
+            ));
+        };
+
+        if self.if_exists
+            && let dialects::abc::AlterSequenceIfExists::WrapBy(start, _) = &features.if_exists
+        {
+            out.write_str(start.as_str());
+        }
+
+        out.write_str("ALTER SEQUENCE ");
+
+        if self.if_exists
+            && matches!(features.if_exists, dialects::abc::AlterSequenceIfExists::Standard)
+        {
+            out.write_str("IF EXISTS ");
+        }
+
+        self.name.write_sql(dialect, out)?;
+
+        write_sequence_options(
+            out,
+            self.increment_by,
+            self.min_value,
+            self.max_value,
+            self.cycle,
+            features.keyword_spacing,
+        );
+
+        if let Some(start) = self.start_with {
+            out.write(' ');
+            out.write_str(features.restart_with);
+            out.write(' ');
+            out.write_int(start);
+        }
+
+        if let Some(extra) = &self.extra {
+            out.write(' ');
+            out.write_str(extra);
+        }
+
+        if self.if_exists
+            && let dialects::abc::AlterSequenceIfExists::WrapBy(_, end) = &features.if_exists
         {
             out.write_str(end.as_str());
         }

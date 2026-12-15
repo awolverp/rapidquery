@@ -141,6 +141,19 @@ impl abc::DialectExt for PostgreSQL {
             abc::LikeAnySyntax::ArrayConstructor
         }
     }
+
+    #[inline]
+    fn alter_sequence_features(
+        &self,
+        _name: &crate::ast::expr::Ident,
+        _if_exists: bool,
+    ) -> crate::error::Result<Option<abc::AlterSequenceFeatures>> {
+        Ok(Some(abc::AlterSequenceFeatures {
+            keyword_spacing: true,
+            restart_with: "RESTART WITH",
+            if_exists: abc::AlterSequenceIfExists::Standard,
+        }))
+    }
 }
 
 /// Represents data type family.
