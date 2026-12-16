@@ -33,6 +33,15 @@ const CONFIG: abc::Config = abc::Config {
         include: false,
         index_type: abc::IndexTypePlacement::Unsupported,
     },
+    alter_index_features: abc::AlterIndexFeatures {
+        rename: abc::AlterIndexRenameSyntax::Template(template::Template::new(
+            "ALTER INDEX {name} RENAME TO {to_name}",
+        )),
+        rebuild: abc::AlterIndexRebuildFeatures {
+            template: template::Template::new("ALTER INDEX {name} REBUILD{online}"),
+            online: " ONLINE",
+        },
+    },
     drop_index_features: abc::DropIndexFeatures {
         if_exists: true,
         cascade: false,

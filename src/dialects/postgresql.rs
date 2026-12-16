@@ -33,6 +33,15 @@ const CONFIG: abc::Config = abc::Config {
         include: true,
         index_type: abc::IndexTypePlacement::BeforeColumns,
     },
+    alter_index_features: abc::AlterIndexFeatures {
+        rename: abc::AlterIndexRenameSyntax::Template(template::Template::new(
+            "ALTER INDEX {name} RENAME TO {to_name}",
+        )),
+        rebuild: abc::AlterIndexRebuildFeatures {
+            template: template::Template::new("REINDEX INDEX{online} {name}"),
+            online: " CONCURRENTLY",
+        },
+    },
     drop_index_features: abc::DropIndexFeatures {
         if_exists: true,
         cascade: true,

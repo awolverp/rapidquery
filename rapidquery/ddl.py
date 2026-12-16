@@ -1,4 +1,7 @@
 from ._core.ddl import (
+    AlterIndex,
+    AlterIndexRebuild,
+    AlterIndexRename,
     AlterSequence,
     AlterTable,
     AlterTableAddColumn,
@@ -27,6 +30,9 @@ from ._core.ddl import (
 )
 
 __all__ = [
+    "AlterIndex",
+    "AlterIndexRebuild",
+    "AlterIndexRename",
     "AlterSequence",
     "AlterTable",
     "AlterTableAddColumn",

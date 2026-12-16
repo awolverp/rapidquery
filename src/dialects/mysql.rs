@@ -35,6 +35,15 @@ const CONFIG: abc::Config = abc::Config {
         include: false,
         index_type: abc::IndexTypePlacement::AfterColumns,
     },
+    alter_index_features: abc::AlterIndexFeatures {
+        rename: abc::AlterIndexRenameSyntax::Template(template::Template::new(
+            "ALTER TABLE {table} RENAME INDEX {name} TO {to_name}",
+        )),
+        rebuild: abc::AlterIndexRebuildFeatures {
+            template: template::Template::empty(),
+            online: "",
+        },
+    },
     drop_index_features: abc::DropIndexFeatures {
         if_exists: false,
         cascade: false,

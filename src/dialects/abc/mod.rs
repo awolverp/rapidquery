@@ -379,6 +379,9 @@ pub struct Config {
     /// Features supported for `CREATE INDEX`.
     pub create_index_features: CreateIndexFeatures,
 
+    /// Features supported for `ALTER INDEX`.
+    pub alter_index_features: AlterIndexFeatures,
+
     /// Features supported for `DROP INDEX`.
     pub drop_index_features: DropIndexFeatures,
 
@@ -614,6 +617,29 @@ pub struct CreateSequenceFeatures {
     /// How `IF NOT EXISTS` is rendered.
     #[define(enum { Standard, WrapBy(String, String) })]
     pub if_not_exists: CreateSequenceIfNotExists,
+}
+
+/// How `ALTER INDEX ... REBUILD` is rendered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlterIndexRebuildFeatures {
+    /// Template (`{name}`, `{table}`, `{online}`), or [`template::Template::empty()`] if unsupported.
+    pub template: template::Template<3>,
+    /// Fragment emitted for `{online}` when `online` is `true` (empty otherwise).
+    pub online: &'static str,
+}
+
+/// Features supported for `ALTER INDEX`.
+#[rapidquery_macros::define_options]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlterIndexFeatures {
+    /// Syntax for renaming an index.
+    ///
+    /// - Template: Template-based SQL rename (`{name}`, `{to_name}`, `{table}`).
+    /// - MsSqlSpRename: MsSQL `EXEC sp_rename N'<table>.<name>', N'<to_name>', 'INDEX'`.
+    #[define(enum { Unsupported, Template(template::Template<3>), MsSqlSpRename })]
+    pub rename: AlterIndexRenameSyntax,
+    /// Rebuild/defragment syntax and online option.
+    pub rebuild: AlterIndexRebuildFeatures,
 }
 
 /// How `ALTER SEQUENCE` is rendered.

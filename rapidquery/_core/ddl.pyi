@@ -265,15 +265,15 @@ class DropIndex(DataDefinitionLanguage):
     Examples:
         >>> from rapidquery.ddl import DropIndex
         >>> from rapidquery.dialects import PostgreSQL
-        >>> DropIndex("idx_users_email", if_exists=True).to_sql(PostgreSQL())
+        >>> DropIndex("idx_users_email", "users", if_exists=True).to_sql(PostgreSQL())
         'DROP INDEX IF EXISTS "idx_users_email"'
     """
 
     def __new__(
         cls: type[Self],
         name: str,
+        table_name: _IntoIdent,
         *,
-        table_name: _IntoExprIdent | None = None,
         if_exists: bool = False,
         behavior: typing.Literal["CASCADE", "RESTRICT"] | str | None = None,
     ) -> Self:
@@ -281,8 +281,8 @@ class DropIndex(DataDefinitionLanguage):
 
         Args:
             name: Index name.
-            table_name: Table name. Required on dialects using ``ON <table>``
-                (MySQL, MsSQL). Recommended to specify it.
+            table_name: Target table identifier. Emitted on dialects requiring
+                ``ON <table>`` (MySQL, MsSQL) and ignored elsewhere.
             if_exists: Emit ``IF EXISTS``.
             behavior: Emit ``CASCADE`` or ``RESTRICT``.
         """
@@ -293,8 +293,8 @@ class DropIndex(DataDefinitionLanguage):
         """Index name."""
 
     @property
-    def table_name(self) -> Ident | None:
-        """Target table identifier, or ``None``."""
+    def table_name(self) -> Ident:
+        """Target table identifier."""
 
     @property
     def if_exists(self) -> bool:
@@ -303,6 +303,95 @@ class DropIndex(DataDefinitionLanguage):
     @property
     def behavior(self) -> typing.Literal["CASCADE", "RESTRICT"] | None:
         """``CASCADE``, ``RESTRICT``, or ``None``."""
+
+class AlterIndex(DataDefinitionLanguage):
+    """Base class for ``ALTER INDEX`` statements. Construct a subclass, not this class.
+
+    Examples:
+        >>> from rapidquery.ddl import AlterIndexRename
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> AlterIndexRename("idx_old", "users", "idx_new").to_sql(PostgreSQL())
+        'ALTER INDEX "idx_old" RENAME TO "idx_new"'
+    """
+
+    @property
+    def name(self) -> str:
+        """Index name."""
+
+    @property
+    def table_name(self) -> Ident:
+        """Target table identifier."""
+
+@typing.final
+class AlterIndexRename(AlterIndex):
+    """``ALTER INDEX ... RENAME`` statement.
+
+    Emits ``ALTER INDEX ... RENAME TO ...`` on PostgreSQL and Oracle,
+    ``ALTER TABLE ... RENAME INDEX ... TO ...`` on MySQL, and
+    ``EXEC sp_rename ..., 'INDEX'`` on MsSQL. Raises ``WriteSQLError`` on
+    DuckDB and SQLite.
+
+    Examples:
+        >>> from rapidquery.ddl import AlterIndexRename
+        >>> from rapidquery.dialects import MySQL
+        >>> AlterIndexRename("idx_users_email", "users", "idx_users_email_v2").to_sql(MySQL())
+        'ALTER TABLE `users` RENAME INDEX `idx_users_email` TO `idx_users_email_v2`'
+    """
+
+    def __new__(
+        cls: type[Self],
+        name: str,
+        table_name: _IntoIdent,
+        to_name: str,
+    ) -> Self:
+        """Construct an ``ALTER INDEX ... RENAME`` statement.
+
+        Args:
+            name: Existing index name.
+            table_name: Target table identifier.
+            to_name: New index name.
+        """
+        ...
+
+    @property
+    def to_name(self) -> str:
+        """New index name."""
+
+@typing.final
+class AlterIndexRebuild(AlterIndex):
+    """``ALTER INDEX ... REBUILD`` / ``REINDEX INDEX`` statement.
+
+    Emits ``REINDEX INDEX [CONCURRENTLY]`` on PostgreSQL,
+    ``ALTER INDEX ... REBUILD [ONLINE]`` on Oracle, and
+    ``ALTER INDEX ... ON ... REBUILD [WITH (ONLINE = ON)]`` on MsSQL.
+    Raises ``WriteSQLError`` on MySQL, DuckDB, and SQLite.
+
+    Examples:
+        >>> from rapidquery.ddl import AlterIndexRebuild
+        >>> from rapidquery.dialects import Oracle
+        >>> AlterIndexRebuild("idx_users_email", "users", online=True).to_sql(Oracle())
+        'ALTER INDEX "idx_users_email" REBUILD ONLINE'
+    """
+
+    def __new__(
+        cls: type[Self],
+        name: str,
+        table_name: _IntoIdent,
+        *,
+        online: bool = False,
+    ) -> Self:
+        """Construct an ``ALTER INDEX ... REBUILD`` statement.
+
+        Args:
+            name: Index name.
+            table_name: Target table identifier.
+            online: Rebuild concurrently/online when supported by the dialect.
+        """
+        ...
+
+    @property
+    def online(self) -> bool:
+        """Whether online / concurrent rebuild is enabled."""
 
 @typing.final
 class Column:
