@@ -400,6 +400,9 @@ pub struct Config {
     /// Features supported for `CREATE TYPE`.
     pub create_type_features: CreateTypeFeatures,
 
+    /// Features supported for `DROP TYPE`.
+    pub drop_type_features: DropTypeFeatures,
+
     /// Whether `DROP SEQUENCE [IF EXISTS]` is supported.
     pub drop_sequence: bool,
 }
@@ -605,6 +608,23 @@ pub struct CreateTypeFeatures {
     /// - `{name}`: type identifier
     /// - `{fields}`: comma-separated `<field_name> <field_type>` definitions
     pub r#struct: template::Template<2>,
+}
+
+/// How `DROP TYPE` / `DROP DOMAIN` is rendered.
+#[rapidquery_macros::define_options]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DropTypeFeatures {
+    /// Keyword emitted for `TYPE`.
+    #[define(enum { Unsupported, Domain, Type })]
+    pub r#type: DropTypeKind,
+    /// Keyword emitted for `ENUM`.
+    pub r#enum: DropTypeKind,
+    /// Keyword emitted for `STRUCT`.
+    pub r#struct: DropTypeKind,
+    /// Clause emitted for `DropBehavior::Cascade` (e.g. `"CASCADE"` or `"FORCE"`), or `None` if unsupported.
+    pub cascade: Option<&'static str>,
+    /// Whether `DropBehavior::Restrict` (`"RESTRICT"`) is supported.
+    pub restrict: bool,
 }
 
 /// How `CREATE SEQUENCE` is rendered.

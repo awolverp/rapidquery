@@ -185,6 +185,8 @@ pub mod ddl_mod {
     // Type
     #[pymodule_export]
     use ddl::PyCreateType;
+    #[pymodule_export]
+    use ddl::PyDropType;
 
     // Sequence
     #[pymodule_export]

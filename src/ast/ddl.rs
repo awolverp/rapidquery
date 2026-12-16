@@ -16,7 +16,7 @@ fn option_expr_eq(
     }
 }
 
-/// Represents `CASCADE` and `RESTRICT` keywords in `DROP SCHEMA` statement.
+/// Represents `CASCADE` and `RESTRICT` keywords in `DROP` statements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumString, strum::IntoStaticStr)]
 #[strum(ascii_case_insensitive)]
 pub enum DropBehavior {
@@ -729,6 +729,38 @@ pub struct CreateType {
     pub name: expr::Ident,
     /// Data type, which can be a data type, enum, or struct
     pub data_type: CreateTypeDataType,
+}
+
+/// Kind of user-defined type targeted by `DROP TYPE`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumString, strum::IntoStaticStr)]
+#[strum(ascii_case_insensitive)]
+pub enum DropTypeDataType {
+    /// Scalar/collection type (`CREATE DOMAIN` on PostgreSQL/Oracle, `CREATE TYPE` on DuckDB/MsSQL).
+    #[strum(serialize = "TYPE")]
+    Type,
+    /// Enum type (`CREATE DOMAIN` on Oracle, `CREATE TYPE` on PostgreSQL/DuckDB).
+    #[strum(serialize = "ENUM")]
+    Enum,
+    /// Composite/struct type (`CREATE TYPE` on PostgreSQL/Oracle/DuckDB).
+    #[strum(serialize = "STRUCT")]
+    Struct,
+}
+
+/// Represents a `DROP TYPE` statement.
+///
+/// ```ignore
+/// DROP {TYPE | DOMAIN} [IF EXISTS] <name> [CASCADE | RESTRICT | FORCE];
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DropType {
+    /// Type name
+    pub name: expr::Ident,
+    /// Target kind (`TYPE`, `ENUM`, `STRUCT`) to pick `DROP DOMAIN` vs `DROP TYPE`
+    pub kind: DropTypeDataType,
+    /// Emits `IF EXISTS`
+    pub if_exists: bool,
+    /// `CASCADE` (or `FORCE` on Oracle) or `RESTRICT` behavior
+    pub behavior: Option<DropBehavior>,
 }
 
 /// Represents a `CREATE SEQUENCE` statement.

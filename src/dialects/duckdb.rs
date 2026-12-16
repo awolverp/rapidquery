@@ -71,6 +71,13 @@ const CONFIG: abc::Config = abc::Config {
         r#enum: template::Template::new("CREATE TYPE {name} AS ENUM ({values})"),
         r#struct: template::Template::new("CREATE TYPE {name} AS STRUCT({fields})"),
     },
+    drop_type_features: abc::DropTypeFeatures {
+        r#type: abc::DropTypeKind::Type,
+        r#enum: abc::DropTypeKind::Type,
+        r#struct: abc::DropTypeKind::Type,
+        cascade: Some("CASCADE"),
+        restrict: true,
+    },
     drop_sequence: true,
 };
 
