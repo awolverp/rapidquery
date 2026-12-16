@@ -3,7 +3,6 @@ use crate::ast::expr;
 use crate::dialects;
 use crate::dialects::DialectExt;
 use crate::error;
-use crate::traits::write_sql;
 
 impl super::WriteSQL for ddl::CreateSchema {
     fn write_sql<W: super::SQLWriter>(
@@ -409,7 +408,7 @@ impl super::WriteSQL for ddl::Constraint {
         match self {
             Self::Unique(c) => {
                 out.write_str("UNIQUE (");
-                write_sql::write_identifiers(
+                super::write_identifiers(
                     dialect,
                     out,
                     c.columns.iter().map(arcstr::ArcStr::as_str),
@@ -419,7 +418,7 @@ impl super::WriteSQL for ddl::Constraint {
             }
             Self::PrimaryKey(c) => {
                 out.write_str("PRIMARY KEY (");
-                write_sql::write_identifiers(
+                super::write_identifiers(
                     dialect,
                     out,
                     c.columns.iter().map(arcstr::ArcStr::as_str),
@@ -429,7 +428,7 @@ impl super::WriteSQL for ddl::Constraint {
             }
             Self::ForeignKey(c) => {
                 out.write_str("FOREIGN KEY (");
-                write_sql::write_identifiers(
+                super::write_identifiers(
                     dialect,
                     out,
                     c.columns.iter().map(arcstr::ArcStr::as_str),
@@ -438,7 +437,7 @@ impl super::WriteSQL for ddl::Constraint {
                 out.write_str(") REFERENCES ");
                 c.references.write_sql(dialect, out)?;
                 out.write_str(" (");
-                write_sql::write_identifiers(
+                super::write_identifiers(
                     dialect,
                     out,
                     c.ref_columns.iter().map(arcstr::ArcStr::as_str),
