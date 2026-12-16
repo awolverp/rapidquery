@@ -848,6 +848,75 @@ impl super::WriteSQL for ddl::CreateType {
     }
 }
 
+impl super::WriteSQL for ddl::DropType {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = &dialect.config().drop_type_features;
+
+        if matches!(features.r#type, dialects::abc::DropTypeKind::Unsupported)
+            && matches!(features.r#enum, dialects::abc::DropTypeKind::Unsupported)
+            && matches!(features.r#struct, dialects::abc::DropTypeKind::Unsupported)
+        {
+            return Err(error::Error::write_sql_error(
+                "DROP TYPE is not supported by this dialect",
+            ));
+        }
+
+        let (kind_target, kind_label) = match self.kind {
+            ddl::DropTypeDataType::Type => (&features.r#type, "TYPE"),
+            ddl::DropTypeDataType::Enum => (&features.r#enum, "ENUM"),
+            ddl::DropTypeDataType::Struct => (&features.r#struct, "STRUCT"),
+        };
+
+        match kind_target {
+            dialects::abc::DropTypeKind::Unsupported => {
+                return Err(error::Error::write_sql_error(format!(
+                    "{kind_label} in DROP TYPE is not supported by this dialect"
+                )));
+            }
+            dialects::abc::DropTypeKind::Domain => {
+                out.write_str("DROP DOMAIN ");
+            }
+            dialects::abc::DropTypeKind::Type => {
+                out.write_str("DROP TYPE ");
+            }
+        }
+
+        if self.if_exists {
+            out.write_str("IF EXISTS ");
+        }
+        self.name.write_sql(dialect, out)?;
+
+        match self.behavior {
+            None => {}
+            Some(ddl::DropBehavior::Cascade) => match features.cascade {
+                Some(kw) => {
+                    out.write(' ');
+                    out.write_str(kw);
+                }
+                None => {
+                    return Err(error::Error::write_sql_error(
+                        "CASCADE in DROP TYPE is not supported by this dialect",
+                    ));
+                }
+            },
+            Some(ddl::DropBehavior::Restrict) => {
+                if !features.restrict {
+                    return Err(error::Error::write_sql_error(
+                        "RESTRICT in DROP TYPE is not supported by this dialect",
+                    ));
+                }
+                out.write_str(" RESTRICT");
+            }
+        };
+
+        Ok(())
+    }
+}
+
 #[inline(always)]
 fn write_sequence_options<W: super::SQLWriter>(
     out: &mut W,

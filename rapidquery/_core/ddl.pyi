@@ -862,6 +862,52 @@ class CreateType(DataDefinitionLanguage):
         """Type definition (``str`` for alias, ``tuple`` for enum, ``dict`` for struct)."""
 
 @typing.final
+class DropType(DataDefinitionLanguage):
+    """``DROP TYPE`` / ``DROP DOMAIN`` statement.
+
+    Examples:
+        >>> from rapidquery.ddl import DropType
+        >>> from rapidquery.dialects import PostgreSQL
+        >>> DropType("order_status", "ENUM", if_exists=True).to_sql(PostgreSQL())
+        'DROP TYPE IF EXISTS "order_status"'
+    """
+
+    def __new__(
+        cls: type[Self],
+        name: _IntoIdent,
+        kind: typing.Literal["TYPE", "ENUM", "STRUCT"] | str,
+        *,
+        if_exists: bool = False,
+        behavior: typing.Literal["CASCADE", "RESTRICT"] | str | None = None,
+    ) -> Self:
+        """Construct a ``DROP TYPE`` / ``DROP DOMAIN`` statement.
+
+        Args:
+            name: Type name identifier (optionally schema-qualified).
+            kind: Target type kind (``"TYPE"``, ``"ENUM"``, or ``"STRUCT"``),
+                matching the shape used in ``CreateType``. Case-insensitive.
+            if_exists: Emit ``IF EXISTS``.
+            behavior: Emit ``CASCADE`` (``FORCE`` on Oracle) or ``RESTRICT``.
+        """
+        ...
+
+    @property
+    def name(self) -> Ident:
+        """Type identifier."""
+
+    @property
+    def kind(self) -> typing.Literal["TYPE", "ENUM", "STRUCT"]:
+        """Target type kind."""
+
+    @property
+    def if_exists(self) -> bool:
+        """Whether ``IF EXISTS`` is set."""
+
+    @property
+    def behavior(self) -> typing.Literal["CASCADE", "RESTRICT"] | None:
+        """``CASCADE``, ``RESTRICT``, or ``None``."""
+
+@typing.final
 class CreateSequence(DataDefinitionLanguage):
     """``CREATE SEQUENCE`` statement.
 

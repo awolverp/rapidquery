@@ -75,6 +75,13 @@ const CONFIG: abc::Config = abc::Config {
         ),
         r#struct: template::Template::new("CREATE TYPE {name} AS OBJECT ({fields})"),
     },
+    drop_type_features: abc::DropTypeFeatures {
+        r#type: abc::DropTypeKind::Domain,
+        r#enum: abc::DropTypeKind::Domain,
+        r#struct: abc::DropTypeKind::Type,
+        cascade: Some("FORCE"),
+        restrict: false,
+    },
     drop_sequence: true,
 };
 

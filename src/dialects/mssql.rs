@@ -67,6 +67,13 @@ const CONFIG: abc::Config = abc::Config {
         r#enum: template::Template::empty(),
         r#struct: template::Template::empty(),
     },
+    drop_type_features: abc::DropTypeFeatures {
+        r#type: abc::DropTypeKind::Type,
+        r#enum: abc::DropTypeKind::Unsupported,
+        r#struct: abc::DropTypeKind::Unsupported,
+        cascade: None,
+        restrict: false,
+    },
     drop_sequence: true,
 };
 

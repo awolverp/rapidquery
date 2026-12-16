@@ -92,6 +92,11 @@ rapidquery_macros::pyclass_dispatch! {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PyCreateType(pub(super) ddl::CreateType);
 
+/// Represents a `DROP TYPE` statement. Wraps [`DropType`](struct@crate::ast::ddl::DropType).
+#[rapidquery_macros::pyclass("rapidquery.ddl.DropType", extends=PyDataDefinitionLanguage, eq, hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PyDropType(pub(super) ddl::DropType);
+
 /// Represents a `CREATE SEQUENCE` statement. Wraps [`CreateSequence`](struct@crate::ast::ddl::CreateSequence).
 #[rapidquery_macros::pyclass("rapidquery.ddl.CreateSequence", extends=PyDataDefinitionLanguage, eq, hash)]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1464,6 +1469,65 @@ impl PyCreateType {
                 Ok(dict.into_any())
             }
         }
+    }
+
+    /// Render this statement as raw SQL.
+    fn to_sql(
+        &self,
+        dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
+    ) -> error::Result<String> {
+        use crate::traits::write_sql::Buffered;
+
+        Buffered::from_write_sql(dialect.py(), 128, &self.0, dialect.get().as_ref())
+            .map(Buffered::into_string)
+    }
+
+    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
+        use crate::traits::PythonRepr;
+
+        let fmt = slf.0.python_repr(slf.py())?;
+        Ok(fmt.into_string())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyDropType {
+    #[new]
+    #[pyo3(signature=(name, kind, *, if_exists=false, behavior=None))]
+    fn new(
+        name: from_pyobject::IntoIdent,
+        kind: from_pyobject::IntoFromStr<ddl::DropTypeDataType>,
+        if_exists: bool,
+        behavior: Option<from_pyobject::IntoFromStr<ddl::DropBehavior>>,
+    ) -> pyo3::PyClassInitializer<Self> {
+        let result = ddl::DropType {
+            name: name.0,
+            kind: kind.0,
+            if_exists,
+            behavior: behavior.map(|x| x.0),
+        };
+
+        pyo3::PyClassInitializer::from(PyDataDefinitionLanguage).add_subclass(Self(result))
+    }
+
+    #[getter]
+    fn name(&self) -> expr::Expr {
+        expr::Expr::new(self.0.name.clone())
+    }
+
+    #[getter]
+    fn kind(&self) -> &'static str {
+        self.0.kind.into()
+    }
+
+    #[getter]
+    fn if_exists(&self) -> bool {
+        self.0.if_exists
+    }
+
+    #[getter]
+    fn behavior(&self) -> Option<&'static str> {
+        self.0.behavior.map(Into::into)
     }
 
     /// Render this statement as raw SQL.
