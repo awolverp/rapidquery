@@ -1,0 +1,25 @@
+[package]
+name = "rapidquery-internal"
+description = "Internal utilities and helpers for RapidQuery."
+version.workspace = true
+edition.workspace = true
+homepage.workspace = true
+repository.workspace = true
+license.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+pyo3 = { workspace = true }
+once_cell = { version = "1.21.4", default-features = false }
+zmij = { version = "1.0.23", default-features = false }
+itoa = { version = "1.0.18", default-features = false }
+
+[features]
+default = ["extension-module"]
+extension-module = ["pyo3/extension-module"]
+
+# --- Testing features ---
+only-orjson = []
+only-stdlib-json = []
