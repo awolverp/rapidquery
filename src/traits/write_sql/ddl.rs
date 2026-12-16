@@ -273,30 +273,19 @@ impl super::WriteSQL for ddl::DropIndex {
             out.write_str("IF EXISTS ");
         }
 
-        match (&features.table, &self.table_name) {
-            (dialects::abc::DropIndexTable::NameOnly, None) => {
+        match &features.table {
+            dialects::abc::DropIndexTable::NameOnly => {
                 dialect.write_identifier(out, &self.name);
             }
-            (dialects::abc::DropIndexTable::NameOnly, Some(_)) => {
-                // Ignore it
-            }
-            (dialects::abc::DropIndexTable::On, Some(table)) => {
+            dialects::abc::DropIndexTable::On => {
                 dialect.write_identifier(out, &self.name);
                 out.write_str(" ON ");
-                table.write_sql(dialect, out)?;
+                self.table_name.write_sql(dialect, out)?;
             }
-            (dialects::abc::DropIndexTable::Qualified, Some(table)) => {
-                table.write_sql(dialect, out)?;
+            dialects::abc::DropIndexTable::Qualified => {
+                self.table_name.write_sql(dialect, out)?;
                 out.write('.');
                 dialect.write_identifier(out, &self.name);
-            }
-            (
-                dialects::abc::DropIndexTable::On | dialects::abc::DropIndexTable::Qualified,
-                None,
-            ) => {
-                return Err(error::Error::write_sql_error(
-                    "DROP INDEX requires table_name for this dialect",
-                ));
             }
         }
 
@@ -555,30 +544,112 @@ impl super::WriteSQL for ddl::CreateTable {
     }
 }
 
-/// Concats `table_name` with `column` name for MsSQL `sp_rename` object
-fn write_mssql_sp_rename_obj(
+/// Writes MsSQL `EXEC sp_rename '<obj>', '<to_name>'[, <objtype>]`.
+fn write_mssql_sp_rename<W: super::SQLWriter>(
     dialect: &dialects::Dialect,
+    out: &mut W,
     table_name: &expr::Ident,
-    column: Option<&str>,
-) -> Result<String, error::Error> {
-    let mut obj = String::new();
+    target: Option<&str>,
+    to_name: &str,
+    objtype: Option<&str>,
+) -> Result<(), error::Error> {
+    let mut obj_name = String::new();
     for (index, part) in table_name.parts().iter().enumerate() {
         if index > 0 {
-            obj.push('.');
+            obj_name.push('.');
         }
         match part {
-            expr::IdentPart::Quote(s) => dialect.write_identifier(&mut obj, s),
-            expr::IdentPart::Unquote(s) => obj.push_str(s),
+            expr::IdentPart::Quote(s) => dialect.write_identifier(&mut obj_name, s),
+            expr::IdentPart::Unquote(s) => obj_name.push_str(s),
             expr::IdentPart::Asterisk => {
                 return Err(error::Error::write_sql_error("invalid table name `*`"));
             }
         }
     }
-    if let Some(col) = column {
-        obj.push('.');
-        dialect.write_identifier(&mut obj, col);
+    if let Some(col) = target {
+        obj_name.push('.');
+        dialect.write_identifier(&mut obj_name, col);
     }
-    Ok(obj)
+
+    out.write_str("EXEC sp_rename ");
+    dialect.write_string_literal(out, &obj_name);
+    out.write_str(", ");
+    dialect.write_string_literal(out, to_name);
+    if let Some(kind) = objtype {
+        out.write_str(", ");
+        out.write_str(kind);
+    }
+    Ok(())
+}
+
+impl super::WriteSQL for ddl::AlterIndex {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = &dialect.config().alter_index_features;
+
+        match self {
+            Self::Rename(c) => match &features.rename {
+                dialects::abc::AlterIndexRenameSyntax::Unsupported => {
+                    Err(error::Error::write_sql_error(
+                        "ALTER INDEX ... RENAME is not supported by this dialect",
+                    ))
+                }
+                dialects::abc::AlterIndexRenameSyntax::Template(tmpl) => {
+                    if tmpl.is_empty() {
+                        return Err(error::Error::write_sql_error(
+                            "ALTER INDEX ... RENAME is not supported by this dialect",
+                        ));
+                    }
+                    tmpl.write_to_result(out, |key, out| match key {
+                        "name" => {
+                            dialect.write_identifier(out, &c.name);
+                            Ok(())
+                        }
+                        "table" => super::WriteSQL::write_sql(&c.table_name, dialect, out),
+                        "to_name" => {
+                            dialect.write_identifier(out, &c.to_name);
+                            Ok(())
+                        }
+                        _ => unreachable!("invalid key - AlterIndex rename template"),
+                    })
+                }
+                dialects::abc::AlterIndexRenameSyntax::MsSqlSpRename => write_mssql_sp_rename(
+                    dialect,
+                    out,
+                    &c.table_name,
+                    Some(&c.name),
+                    &c.to_name,
+                    Some("'INDEX'"),
+                ),
+            },
+            Self::Rebuild(c) => {
+                let tmpl = &features.rebuild.template;
+                if tmpl.is_empty() {
+                    return Err(error::Error::write_sql_error(
+                        "ALTER INDEX ... REBUILD is not supported by this dialect",
+                    ));
+                }
+
+                tmpl.write_to_result(out, |key, out| match key {
+                    "name" => {
+                        dialect.write_identifier(out, &c.name);
+                        Ok(())
+                    }
+                    "table" => super::WriteSQL::write_sql(&c.table_name, dialect, out),
+                    "online" => {
+                        if c.online {
+                            out.write_str(features.rebuild.online);
+                        }
+                        Ok(())
+                    }
+                    _ => unreachable!("invalid key - AlterIndex rebuild template"),
+                })
+            }
+        }
+    }
 }
 
 impl super::WriteSQL for ddl::AlterTable {
@@ -614,11 +685,7 @@ impl super::WriteSQL for ddl::AlterTable {
                     dialect.write_identifier(out, &c.name);
                 }
                 dialects::abc::AlterTableRenameSyntax::MsSqlSpRename => {
-                    let obj = write_mssql_sp_rename_obj(dialect, &c.table_name, None)?;
-                    out.write_str("EXEC sp_rename ");
-                    dialect.write_string_literal(out, &obj);
-                    out.write_str(", ");
-                    dialect.write_string_literal(out, &c.name);
+                    write_mssql_sp_rename(dialect, out, &c.table_name, None, &c.name, None)?;
                 }
             },
             Self::RenameColumn(c) => match features.rename_syntax {
@@ -631,13 +698,14 @@ impl super::WriteSQL for ddl::AlterTable {
                     dialect.write_identifier(out, &c.to_name);
                 }
                 dialects::abc::AlterTableRenameSyntax::MsSqlSpRename => {
-                    let obj =
-                        write_mssql_sp_rename_obj(dialect, &c.table_name, Some(&c.from_name))?;
-                    out.write_str("EXEC sp_rename ");
-                    dialect.write_string_literal(out, &obj);
-                    out.write_str(", ");
-                    dialect.write_string_literal(out, &c.to_name);
-                    out.write_str(", 'COLUMN'");
+                    write_mssql_sp_rename(
+                        dialect,
+                        out,
+                        &c.table_name,
+                        Some(&c.from_name),
+                        &c.to_name,
+                        Some("'COLUMN'"),
+                    )?;
                 }
             },
             Self::AddConstraint(c) => {

@@ -104,6 +104,37 @@ impl super::PythonRepr for ddl::CreateIndex {
     }
 }
 
+impl super::PythonRepr for ddl::AlterIndex {
+    type Error = pyo3::PyErr;
+
+    fn python_repr(
+        &self,
+        py: pyo3::Python,
+    ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
+        let mut fmt = match self {
+            Self::Rename(_) => {
+                rapidquery_internal::repr::ReprFormatter::new_call("AlterIndexRename")
+            }
+            Self::Rebuild(_) => {
+                rapidquery_internal::repr::ReprFormatter::new_call("AlterIndexRebuild")
+            }
+        };
+
+        fmt.positional(self.name().as_str()).positional(self.table_name().python_repr(py)?);
+
+        match self {
+            Self::Rename(c) => {
+                fmt.positional(c.to_name.as_str());
+            }
+            Self::Rebuild(c) => {
+                fmt.keyword_true("online", c.online);
+            }
+        }
+
+        Ok(fmt)
+    }
+}
+
 impl super::PythonRepr for ddl::DropIndex {
     type Error = pyo3::PyErr;
 
@@ -113,11 +144,9 @@ impl super::PythonRepr for ddl::DropIndex {
     ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
         let mut fmt = rapidquery_internal::repr::ReprFormatter::new_call("DropIndex");
 
-        fmt.positional(self.name.as_str());
-        if let Some(table_name) = &self.table_name {
-            fmt.keyword("table_name", table_name.python_repr(py)?);
-        }
-        fmt.keyword_true("if_exists", self.if_exists)
+        fmt.positional(self.name.as_str())
+            .positional(self.table_name.python_repr(py)?)
+            .keyword_true("if_exists", self.if_exists)
             .keyword("behavior", self.behavior.map(Into::<&'static str>::into));
 
         Ok(fmt)

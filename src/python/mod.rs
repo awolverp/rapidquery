@@ -136,6 +136,12 @@ pub mod ddl_mod {
 
     // Index
     #[pymodule_export]
+    use ddl::PyAlterIndex;
+    #[pymodule_export]
+    use ddl::PyAlterIndexRebuild;
+    #[pymodule_export]
+    use ddl::PyAlterIndexRename;
+    #[pymodule_export]
     use ddl::PyCreateIndex;
     #[pymodule_export]
     use ddl::PyDropIndex;

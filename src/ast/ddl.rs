@@ -190,14 +190,77 @@ pub struct DropIndex {
     /// Index name. One identifier.
     pub name: arcstr::ArcStr,
 
-    /// Table name. Required for `ON` and `table.name` dialects, rejected for name-only dialects.
-    pub table_name: Option<expr::Ident>,
+    /// Table name. Used on dialects requiring `ON <table>` or `<table>.<name>`, ignored elsewhere.
+    pub table_name: expr::Ident,
 
     /// `IF EXISTS`.
     pub if_exists: bool,
 
     /// `CASCADE` or `RESTRICT`.
     pub behavior: Option<DropBehavior>,
+}
+
+/// Represents an `ALTER INDEX ... RENAME` statement.
+///
+/// ```ignore
+/// ALTER INDEX <name> RENAME TO <to_name>
+/// ALTER TABLE <table_name> RENAME INDEX <name> TO <to_name>
+/// EXEC sp_rename '<table_name>.<name>', '<to_name>', 'INDEX'
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AlterIndexRename {
+    /// Existing index name.
+    pub name: arcstr::ArcStr,
+    /// Target table identifier.
+    pub table_name: expr::Ident,
+    /// New index name.
+    pub to_name: arcstr::ArcStr,
+}
+
+/// Represents an `ALTER INDEX ... REBUILD` or `REINDEX INDEX` statement.
+///
+/// ```ignore
+/// REINDEX INDEX [CONCURRENTLY] <name>
+/// ALTER INDEX <name> REBUILD [ONLINE]
+/// ALTER INDEX <name> ON <table_name> REBUILD [WITH (ONLINE = ON)]
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AlterIndexRebuild {
+    /// Index name.
+    pub name: arcstr::ArcStr,
+    /// Target table identifier.
+    pub table_name: expr::Ident,
+    /// Rebuild online / concurrently when supported (`CONCURRENTLY`, `ONLINE`, `WITH (ONLINE = ON)`).
+    pub online: bool,
+}
+
+/// Represents an `ALTER INDEX` statement.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AlterIndex {
+    /// Rename an index.
+    Rename(AlterIndexRename),
+    /// Rebuild/defragment an index.
+    Rebuild(AlterIndexRebuild),
+}
+
+impl AlterIndex {
+    /// Existing index name.
+    #[inline]
+    pub fn name(&self) -> &arcstr::ArcStr {
+        match self {
+            Self::Rename(c) => &c.name,
+            Self::Rebuild(c) => &c.name,
+        }
+    }
+
+    /// Target table identifier.
+    #[inline]
+    pub fn table_name(&self) -> &expr::Ident {
+        match self {
+            Self::Rename(c) => &c.table_name,
+            Self::Rebuild(c) => &c.table_name,
+        }
+    }
 }
 
 /// Generated column storage mode.

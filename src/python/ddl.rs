@@ -42,6 +42,16 @@ pub struct PyCreateIndex(pub(super) ddl::CreateIndex);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PyDropIndex(pub(super) ddl::DropIndex);
 
+rapidquery_macros::pyclass_dispatch! {
+    #[module = "rapidquery.ddl"]
+    #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+    #[pyo3(extends = PyDataDefinitionLanguage, eq, hash)]
+    pub struct PyAlterIndex(ddl::AlterIndex) {
+        PyAlterIndexRename => Rename(ddl::AlterIndexRename),
+        PyAlterIndexRebuild => Rebuild(ddl::AlterIndexRebuild),
+    }
+}
+
 /// Column definition. Wraps [`Column`](struct@crate::ast::ddl::Column).
 #[rapidquery_macros::pyclass("rapidquery.ddl.Column")]
 #[derive(Debug, Clone)]
@@ -454,23 +464,27 @@ impl PyCreateIndex {
     }
 }
 
+#[inline(always)]
+fn validate_index_name(name: &str, message: &str) -> error::Result<arcstr::ArcStr> {
+    if name.is_empty() {
+        return Err(error::Error::value_error(message));
+    }
+    Ok(arcstr::ArcStr::from(name))
+}
+
 #[pyo3::pymethods]
 impl PyDropIndex {
     #[new]
-    #[pyo3(signature=(name, *, table_name=None, if_exists=false, behavior=None))]
+    #[pyo3(signature=(name, table_name, *, if_exists=false, behavior=None))]
     fn new(
         name: &str,
-        table_name: Option<from_pyobject::IntoIdent>,
+        table_name: from_pyobject::IntoIdent,
         if_exists: bool,
         behavior: Option<from_pyobject::IntoFromStr<ddl::DropBehavior>>,
     ) -> error::Result<pyo3::PyClassInitializer<Self>> {
-        if name.is_empty() {
-            return Err(error::Error::value_error("index name cannot be empty"));
-        }
-
         let result = ddl::DropIndex {
-            name: arcstr::ArcStr::from(name),
-            table_name: table_name.map(|x| x.0),
+            name: validate_index_name(name, "index name cannot be empty")?,
+            table_name: table_name.0,
             if_exists,
             behavior: behavior.map(|x| x.0),
         };
@@ -484,8 +498,8 @@ impl PyDropIndex {
     }
 
     #[getter]
-    fn table_name(&self) -> Option<expr::Expr> {
-        self.0.table_name.as_ref().cloned().map(expr::Expr::new)
+    fn table_name(&self) -> expr::Expr {
+        expr::Expr::new(self.0.table_name.clone())
     }
 
     #[getter]
@@ -514,6 +528,80 @@ impl PyDropIndex {
 
         let fmt = slf.0.python_repr(slf.py())?;
         Ok(fmt.into_string())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterIndex {
+    #[getter]
+    fn name(&self) -> String {
+        self.0.name().to_string()
+    }
+
+    #[getter]
+    fn table_name(&self) -> expr::Expr {
+        expr::Expr::new(self.0.table_name().clone())
+    }
+
+    /// Render this statement as raw SQL (values inlined as literals).
+    fn to_sql(
+        &self,
+        dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
+    ) -> error::Result<String> {
+        use crate::traits::write_sql::Buffered;
+
+        Buffered::from_write_sql(dialect.py(), 128, &self.0, dialect.get().as_ref())
+            .map(Buffered::into_string)
+    }
+
+    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
+        use crate::traits::PythonRepr;
+
+        let fmt = slf.0.python_repr(slf.py())?;
+        Ok(fmt.into_string())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterIndexRename {
+    #[new]
+    fn new(
+        name: &str,
+        table_name: from_pyobject::IntoIdent,
+        to_name: &str,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        Ok(Self::init(ddl::AlterIndexRename {
+            name: validate_index_name(name, "index name cannot be empty")?,
+            table_name: table_name.0,
+            to_name: validate_index_name(to_name, "new index name cannot be empty")?,
+        }))
+    }
+
+    #[getter]
+    fn to_name(slf: pyo3::PyRef<'_, Self>) -> String {
+        Self::to_inner(&slf).to_name.to_string()
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterIndexRebuild {
+    #[new]
+    #[pyo3(signature=(name, table_name, *, online=false))]
+    fn new(
+        name: &str,
+        table_name: from_pyobject::IntoIdent,
+        online: bool,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        Ok(Self::init(ddl::AlterIndexRebuild {
+            name: validate_index_name(name, "index name cannot be empty")?,
+            table_name: table_name.0,
+            online,
+        }))
+    }
+
+    #[getter]
+    fn online(slf: pyo3::PyRef<'_, Self>) -> bool {
+        Self::to_inner(&slf).online
     }
 }
 
