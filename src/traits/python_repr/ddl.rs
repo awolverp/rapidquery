@@ -43,7 +43,9 @@ impl super::PythonRepr for ddl::DropTable {
     ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
         let mut fmt = rapidquery_internal::repr::ReprFormatter::new_call("DropTable");
 
-        fmt.positional(self.name.python_repr(py)?).keyword_true("if_exists", self.if_exists);
+        fmt.positional(self.name.python_repr(py)?)
+            .keyword_true("if_exists", self.if_exists)
+            .keyword("behavior", self.behavior.map(Into::<&'static str>::into));
 
         Ok(fmt)
     }

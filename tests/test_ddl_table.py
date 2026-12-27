@@ -300,3 +300,84 @@ class TestCreateTable:
 
         with pytest.raises(WriteSQLError, match="temporary tables"):
             _ = stmt.to_sql(dialects.MsSQL())
+
+class TestDropTable:
+    def test_new_and_validation(self):
+        stmt = ddl.DropTable("users")
+
+        assert stmt.name == expr.Ident("users")
+        assert stmt.if_exists is False
+        assert stmt.behavior is None
+        assert repr(stmt) == 'DropTable(Ident("users"))'
+
+        full = ddl.DropTable(
+            "users",
+            if_exists=True,
+            behavior="cascade",
+        )
+
+        assert full.if_exists is True
+        assert full.behavior == "CASCADE"
+        assert repr(full) == (
+            'DropTable(Ident("users"), if_exists=True, behavior="CASCADE")'
+        )
+
+        restrict = ddl.DropTable("users", behavior="Restrict")
+        assert restrict.behavior == "RESTRICT"
+
+        with pytest.raises(ValueError):
+            _ = ddl.DropTable("users", behavior="invalid")
+
+    def test_if_exists(self):
+        stmt = ddl.DropTable("users", if_exists=True)
+
+        for d in (
+            dialects.DuckDB(),
+            dialects.MsSQL(),
+            dialects.MySQL(),
+            dialects.Oracle(),
+            dialects.PostgreSQL(),
+            dialects.SQLite(),
+        ):
+            assert "IF EXISTS" in stmt.to_sql(d)
+
+    def test_behavior(self):
+        cascade = ddl.DropTable("users", behavior="CASCADE")
+        restrict = ddl.DropTable("users", behavior="RESTRICT")
+
+        assert cascade.to_sql(dialects.PostgreSQL()) == (
+            'DROP TABLE "users" CASCADE'
+        )
+        assert restrict.to_sql(dialects.PostgreSQL()) == (
+            'DROP TABLE "users" RESTRICT'
+        )
+
+        assert cascade.to_sql(dialects.Oracle()) == (
+            'DROP TABLE "users" CASCADE CONSTRAINTS'
+        )
+
+        assert cascade.to_sql(dialects.DuckDB()) == (
+            'DROP TABLE "users" CASCADE'
+        )
+        assert restrict.to_sql(dialects.DuckDB()) == (
+            'DROP TABLE "users" RESTRICT'
+        )
+
+        assert cascade.to_sql(dialects.MySQL()) == (
+            'DROP TABLE `users` CASCADE'
+        )
+        assert restrict.to_sql(dialects.MySQL()) == (
+            'DROP TABLE `users` RESTRICT'
+        )
+
+        with pytest.raises(WriteSQLError, match="CASCADE in DROP TABLE"):
+            _ = cascade.to_sql(dialects.SQLite())
+
+        with pytest.raises(WriteSQLError, match="RESTRICT in DROP TABLE"):
+            _ = restrict.to_sql(dialects.Oracle())
+
+        with pytest.raises(WriteSQLError, match="CASCADE in DROP TABLE"):
+            _ = cascade.to_sql(dialects.MsSQL())
+
+        with pytest.raises(WriteSQLError, match="RESTRICT in DROP TABLE"):
+            _ = restrict.to_sql(dialects.MsSQL())
