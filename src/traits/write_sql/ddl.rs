@@ -96,6 +96,28 @@ impl super::WriteSQL for ddl::DropTable {
         dialect: &dialects::Dialect,
         out: &mut W,
     ) -> Result<(), error::Error> {
+        let features = &dialect.config().drop_table_features;
+
+        if self.if_exists && !features.if_exists {
+            return Err(error::Error::write_sql_error(
+                "IF EXISTS in DROP TABLE is not supported by this dialect",
+            ));
+        }
+
+        match self.behavior {
+            Some(ddl::DropBehavior::Cascade) if features.cascade.is_none() => {
+                return Err(error::Error::write_sql_error(
+                    "CASCADE in DROP TABLE is not supported by this dialect",
+                ));
+            }
+            Some(ddl::DropBehavior::Restrict) if !features.restrict => {
+                return Err(error::Error::write_sql_error(
+                    "RESTRICT in DROP TABLE is not supported by this dialect",
+                ));
+            }
+            _ => {}
+        }
+
         out.write_str("DROP TABLE ");
 
         if self.if_exists {
@@ -103,6 +125,19 @@ impl super::WriteSQL for ddl::DropTable {
         }
 
         self.name.write_sql(dialect, out)?;
+
+        if let Some(behavior) = self.behavior {
+            out.write(' ');
+
+            match behavior {
+                ddl::DropBehavior::Cascade => {
+                    out.write_str(features.cascade.unwrap());
+                }
+                ddl::DropBehavior::Restrict => {
+                    out.write_str("RESTRICT");
+                }
+            }
+        }
 
         Ok(())
     }

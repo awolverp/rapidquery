@@ -140,12 +140,14 @@ class DropTable(DataDefinitionLanguage):
         name: _IntoExprIdent,
         *,
         if_exists: bool = False,
+        behavior: typing.Literal["CASCADE", "RESTRICT"] | str | None = None,
     ) -> Self:
         """Construct a ``DROP TABLE`` statement.
 
         Args:
             name: Table name. A multipart name is allowed.
             if_exists: Write ``IF EXISTS``.
+            behavior: Write ``CASCADE`` or ``RESTRICT`` when supported by the dialect.
         """
         ...
 
@@ -156,6 +158,10 @@ class DropTable(DataDefinitionLanguage):
     @property
     def if_exists(self) -> bool:
         """Whether the statement writes ``IF EXISTS``."""
+
+    @property
+    def behavior(self) -> typing.Literal["CASCADE", "RESTRICT"] | None:
+        """``CASCADE``, ``RESTRICT``, or ``None``."""
 
 @typing.final
 class IndexColumn:
