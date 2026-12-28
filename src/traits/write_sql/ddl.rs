@@ -1114,7 +1114,7 @@ impl super::WriteSQL for ddl::AlterType {
 
                     tmpl.write_to_result(out, |key, out| match key {
                         "name" => {
-                            dialect.write_identifier(out, &c.name);
+                            c.name.write_sql(dialect, out)?;
                             Ok(())
                         }
                         "to_name" => {
@@ -1142,7 +1142,7 @@ impl super::WriteSQL for ddl::AlterType {
                 }
 
                 out.write_str("ALTER TYPE ");
-                dialect.write_identifier(out, &c.name);
+                c.name.write_sql(dialect, out)?;
                 out.write_str(" ADD VALUE ");
                 dialect.write_string_literal(out, &c.value);
 
@@ -1170,7 +1170,7 @@ impl super::WriteSQL for ddl::AlterType {
                 }
 
                 out.write_str("ALTER TYPE ");
-                dialect.write_identifier(out, &c.name);
+                c.name.write_sql(dialect, out)?;
                 out.write_str(" RENAME VALUE ");
                 dialect.write_string_literal(out, &c.old_value);
                 out.write_str(" TO ");
