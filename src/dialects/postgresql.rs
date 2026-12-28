@@ -33,6 +33,13 @@ const CONFIG: abc::Config = abc::Config {
         include: true,
         index_type: abc::IndexTypePlacement::BeforeColumns,
     },
+    alter_type_features: abc::AlterTypeFeatures {
+        rename: abc::AlterTypeRenameSyntax::Template(template::Template::new(
+            "ALTER TYPE {name} RENAME TO {to_name}",
+        )),
+        add_value: true,
+        rename_value: true,
+    },
     alter_index_features: abc::AlterIndexFeatures {
         rename: abc::AlterIndexRenameSyntax::Template(template::Template::new(
             "ALTER INDEX {name} RENAME TO {to_name}",

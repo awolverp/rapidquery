@@ -840,3 +840,66 @@ pub struct DropSequence {
     /// Emits `IF EXISTS`
     pub if_exists: bool,
 }
+
+/// Represents an `ALTER TYPE ... RENAME TO` statement.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AlterTypeRename {
+    /// Existing type name.
+    pub name: expr::Ident,
+    /// New type name.
+    pub to_name: arcstr::ArcStr,
+}
+
+/// Represents an `ALTER TYPE ... ADD VALUE` statement.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AlterTypeAddValue {
+    /// Enum type name.
+    pub name: expr::Ident,
+    /// Value to add.
+    pub value: arcstr::ArcStr,
+    /// Optional value placement.
+    pub position: Option<AlterTypeValuePosition>,
+}
+
+/// Represents an `ALTER TYPE ... RENAME VALUE` statement.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AlterTypeRenameValue {
+    /// Enum type name.
+    pub name: expr::Ident,
+    /// Existing enum value.
+    pub old_value: arcstr::ArcStr,
+    /// New enum value.
+    pub new_value: arcstr::ArcStr,
+}
+
+/// Position of a new enum value.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AlterTypeValuePosition {
+    /// Add the value before another value.
+    Before(arcstr::ArcStr),
+    /// Add the value after another value.
+    After(arcstr::ArcStr),
+}
+
+/// Represents an `ALTER TYPE` statement.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AlterType {
+    /// Rename a type.
+    Rename(AlterTypeRename),
+    /// Add an enum value.
+    AddValue(AlterTypeAddValue),
+    /// Rename an enum value.
+    RenameValue(AlterTypeRenameValue),
+}
+
+impl AlterType {
+    /// Type name targeted by this statement.
+    #[inline]
+    pub fn name(&self) -> &expr::Ident {
+        match self {
+            Self::Rename(c) => &c.name,
+            Self::AddValue(c) => &c.name,
+            Self::RenameValue(c) => &c.name,
+        }
+    }
+}

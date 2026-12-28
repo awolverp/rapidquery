@@ -51,6 +51,56 @@ impl super::PythonRepr for ddl::DropTable {
     }
 }
 
+impl super::PythonRepr for ddl::AlterType {
+    type Error = pyo3::PyErr;
+
+    fn python_repr(
+        &self,
+        py: pyo3::Python,
+    ) -> Result<rapidquery_internal::repr::ReprFormatter, Self::Error> {
+        match self {
+            Self::Rename(c) => {
+                let mut fmt = rapidquery_internal::repr::ReprFormatter::new_call("AlterTypeRename");
+
+                fmt.positional(c.name.python_repr(py)?).positional(c.to_name.as_str());
+
+                Ok(fmt)
+            }
+            Self::AddValue(c) => {
+                let mut fmt =
+                    rapidquery_internal::repr::ReprFormatter::new_call("AlterTypeAddValue");
+
+                fmt.positional(c.name.python_repr(py)?).positional(c.value.as_str());
+
+                if let Some(position) = &c.position {
+                    let position_repr = match position {
+                        ddl::AlterTypeValuePosition::Before(value) => {
+                            format!("{:?}", ("BEFORE", value.as_str()))
+                        }
+                        ddl::AlterTypeValuePosition::After(value) => {
+                            format!("{:?}", ("AFTER", value.as_str()))
+                        }
+                    };
+
+                    fmt.keyword_raw("position", &position_repr);
+                }
+
+                Ok(fmt)
+            }
+            Self::RenameValue(c) => {
+                let mut fmt =
+                    rapidquery_internal::repr::ReprFormatter::new_call("AlterTypeRenameValue");
+
+                fmt.positional(c.name.python_repr(py)?)
+                    .positional(c.old_value.as_str())
+                    .positional(c.new_value.as_str());
+
+                Ok(fmt)
+            }
+        }
+    }
+}
+
 impl super::PythonRepr for ddl::IndexColumn {
     type Error = pyo3::PyErr;
 

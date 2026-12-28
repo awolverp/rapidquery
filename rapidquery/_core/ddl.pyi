@@ -84,6 +84,78 @@ class CreateSchema(DataDefinitionLanguage):
     def authorization(self) -> str | None:
         """Owner name, or ``None``."""
 
+class AlterType(DataDefinitionLanguage):
+    """Base class for ALTER TYPE statements. Construct a subclass, not this class."""
+
+    @property
+    def name(self) -> Ident:
+        """Target type identifier."""
+
+
+@typing.final
+class AlterTypeRename(AlterType):
+    """Rename a user-defined type."""
+
+    def __new__(
+        cls: type[Self],
+        name: _IntoIdent,
+        to_name: str,
+    ) -> Self:
+        """Construct an ALTER TYPE RENAME statement."""
+        ...
+
+    @property
+    def to_name(self) -> str:
+        """New type name."""
+
+
+@typing.final
+class AlterTypeAddValue(AlterType):
+    """Add a value to an enum type."""
+
+    def __new__(
+        cls: type[Self],
+        name: _IntoIdent,
+        value: str,
+        *,
+        position: tuple[typing.Literal["BEFORE", "AFTER"], str] | None = None,
+    ) -> Self:
+        """Construct an ALTER TYPE ADD VALUE statement."""
+        ...
+
+    @property
+    def value(self) -> str:
+        """Enum value to add."""
+
+    @property
+    def position(
+        self,
+    ) -> tuple[typing.Literal["BEFORE", "AFTER"], str] | None:
+        """Optional position relative to an existing enum value."""
+
+
+@typing.final
+class AlterTypeRenameValue(AlterType):
+    """Rename an existing enum value."""
+
+    def __new__(
+        cls: type[Self],
+        name: _IntoIdent,
+        old_value: str,
+        new_value: str,
+    ) -> Self:
+        """Construct an ALTER TYPE RENAME VALUE statement."""
+        ...
+
+    @property
+    def old_value(self) -> str:
+        """Existing enum value."""
+
+    @property
+    def new_value(self) -> str:
+        """Replacement enum value."""
+
+
 @typing.final
 class DropSchema(DataDefinitionLanguage):
     """``DROP SCHEMA`` statement.
