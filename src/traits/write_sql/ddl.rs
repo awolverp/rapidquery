@@ -1089,3 +1089,95 @@ impl super::WriteSQL for ddl::DropSequence {
         Ok(())
     }
 }
+
+impl super::WriteSQL for ddl::AlterType {
+    fn write_sql<W: super::SQLWriter>(
+        &self,
+        dialect: &dialects::Dialect,
+        out: &mut W,
+    ) -> Result<(), error::Error> {
+        let features = &dialect.config().alter_type_features;
+
+        match self {
+            Self::Rename(c) => match &features.rename {
+                dialects::abc::AlterTypeRenameSyntax::Unsupported => {
+                    Err(error::Error::write_sql_error(
+                        "ALTER TYPE ... RENAME is not supported by this dialect",
+                    ))
+                }
+                dialects::abc::AlterTypeRenameSyntax::Template(tmpl) => {
+                    if tmpl.is_empty() {
+                        return Err(error::Error::write_sql_error(
+                            "ALTER TYPE ... RENAME is not supported by this dialect",
+                        ));
+                    }
+
+                    tmpl.write_to_result(out, |key, out| match key {
+                        "name" => {
+                            dialect.write_identifier(out, &c.name);
+                            Ok(())
+                        }
+                        "to_name" => {
+                            dialect.write_identifier(out, &c.to_name);
+                            Ok(())
+                        }
+                        _ => unreachable!("invalid key - AlterType rename template"),
+                    })
+                }
+                dialects::abc::AlterTypeRenameSyntax::MsSqlSpRename => write_mssql_sp_rename(
+                    dialect,
+                    out,
+                    &c.name,
+                    None,
+                    &c.to_name,
+                    Some("'USERDATATYPE'"),
+                ),
+            },
+
+            Self::AddValue(c) => {
+                if !features.add_value {
+                    return Err(error::Error::write_sql_error(
+                        "ALTER TYPE ... ADD VALUE is not supported by this dialect",
+                    ));
+                }
+
+                out.write_str("ALTER TYPE ");
+                dialect.write_identifier(out, &c.name);
+                out.write_str(" ADD VALUE ");
+                dialect.write_string_literal(out, &c.value);
+
+                if let Some(position) = &c.position {
+                    match position {
+                        ddl::AlterTypeValuePosition::Before(value) => {
+                            out.write_str(" BEFORE ");
+                            dialect.write_string_literal(out, value);
+                        }
+                        ddl::AlterTypeValuePosition::After(value) => {
+                            out.write_str(" AFTER ");
+                            dialect.write_string_literal(out, value);
+                        }
+                    }
+                }
+
+                Ok(())
+            }
+
+            Self::RenameValue(c) => {
+                if !features.rename_value {
+                    return Err(error::Error::write_sql_error(
+                        "ALTER TYPE ... RENAME VALUE is not supported by this dialect",
+                    ));
+                }
+
+                out.write_str("ALTER TYPE ");
+                dialect.write_identifier(out, &c.name);
+                out.write_str(" RENAME VALUE ");
+                dialect.write_string_literal(out, &c.old_value);
+                out.write_str(" TO ");
+                dialect.write_string_literal(out, &c.new_value);
+
+                Ok(())
+            }
+        }
+    }
+}
