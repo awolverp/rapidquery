@@ -97,6 +97,17 @@ pub struct PyCreateType(pub(super) ddl::CreateType);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PyDropType(pub(super) ddl::DropType);
 
+rapidquery_macros::pyclass_dispatch! {
+    #[module = "rapidquery.ddl"]
+    #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+    #[pyo3(extends = PyDataDefinitionLanguage, eq, hash)]
+    pub struct PyAlterType(ddl::AlterType) {
+        PyAlterTypeRename => Rename(ddl::AlterTypeRename),
+        PyAlterTypeAddValue => AddValue(ddl::AlterTypeAddValue),
+        PyAlterTypeRenameValue => RenameValue(ddl::AlterTypeRenameValue),
+    }
+}
+
 /// Represents a `CREATE SEQUENCE` statement. Wraps [`CreateSequence`](struct@crate::ast::ddl::CreateSequence).
 #[rapidquery_macros::pyclass("rapidquery.ddl.CreateSequence", extends=PyDataDefinitionLanguage, eq, hash)]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
