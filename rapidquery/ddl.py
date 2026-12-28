@@ -28,6 +28,9 @@ from ._core.ddl import (
     IndexColumn,
     PrimaryKeyConstraint,
     UniqueConstraint,
+    AlterTypeAddValue,
+    AlterTypeRename,
+    AlterTypeRenameValue,
 )
 
 __all__ = [
@@ -60,4 +63,7 @@ __all__ = [
     "IndexColumn",
     "PrimaryKeyConstraint",
     "UniqueConstraint",
+    "AlterTypeAddValue",
+    "AlterTypeRename",
+    "AlterTypeRenameValue"
 ]
