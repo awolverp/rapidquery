@@ -307,3 +307,127 @@ class TestDropType:
         for unsupported in (dialects.Oracle(), dialects.MsSQL()):
             with pytest.raises(WriteSQLError, match="RESTRICT in DROP TYPE is not supported"):
                 _ = restrict_type.to_sql(unsupported)
+
+
+class TestAlterType:
+    def test_rename_construction_and_repr(self):
+        stmt = ddl.AlterTypeRename("old_status", "new_status")
+
+        assert isinstance(stmt, ddl.DataDefinitionLanguage)
+        assert stmt.name == expr.Ident("old_status")
+        assert stmt.to_name == "new_status"
+        assert repr(stmt) == 'AlterTypeRename(Ident("old_status"), "new_status")'
+
+    def test_add_value_construction_and_repr(self):
+        stmt = ddl.AlterTypeAddValue("status", "archived")
+
+        assert stmt.name == expr.Ident("status")
+        assert stmt.value == "archived"
+        assert stmt.position is None
+        assert repr(stmt) == 'AlterTypeAddValue(Ident("status"), "archived")'
+
+        before = ddl.AlterTypeAddValue(
+            "status",
+            "archived",
+            position=("BEFORE", "active"),
+        )
+        after = ddl.AlterTypeAddValue(
+            "status",
+            "archived",
+            position=("AFTER", "active"),
+        )
+
+        assert before.position == ("BEFORE", "active")
+        assert after.position == ("AFTER", "active")
+        assert repr(after) == (
+            'AlterTypeAddValue(Ident("status"), "archived", position=("AFTER", "active"))'
+        )
+
+    def test_rename_value_construction_and_repr(self):
+        stmt = ddl.AlterTypeRenameValue("status", "pending", "waiting")
+
+        assert stmt.name == expr.Ident("status")
+        assert stmt.old_value == "pending"
+        assert stmt.new_value == "waiting"
+        assert repr(stmt) == (
+            'AlterTypeRenameValue(Ident("status"), "pending", "waiting")'
+        )
+
+    def test_validation_errors(self):
+        with pytest.raises(ValueError, match="new type name cannot be empty"):
+            ddl.AlterTypeRename("status", "")
+
+        with pytest.raises(ValueError, match="enum value cannot be empty"):
+            ddl.AlterTypeAddValue("status", "")
+
+        with pytest.raises(ValueError, match="position"):
+            ddl.AlterTypeAddValue("status", "archived", position=("INVALID", "active"))
+
+        with pytest.raises(ValueError, match="position reference value cannot be empty"):
+            ddl.AlterTypeAddValue("status", "archived", position=("AFTER", ""))
+
+        with pytest.raises(ValueError, match="enum values cannot be empty"):
+            ddl.AlterTypeRenameValue("status", "", "waiting")
+
+        with pytest.raises(ValueError, match="enum values cannot be empty"):
+            ddl.AlterTypeRenameValue("status", "pending", "")
+
+    def test_rename_type_postgresql(self):
+        stmt = ddl.AlterTypeRename("old_status", "new_status")
+
+        assert stmt.to_sql(dialects.PostgreSQL()) == (
+            'ALTER TYPE "old_status" RENAME TO "new_status"'
+        )
+
+    def test_rename_type_mssql(self):
+        stmt = ddl.AlterTypeRename("old_status", "new_status")
+
+        assert stmt.to_sql(dialects.MsSQL()) == (
+            "EXEC sp_rename N'[old_status]', N'new_status', 'USERDATATYPE'"
+        )
+
+    def test_add_enum_value_postgresql(self):
+        stmt = ddl.AlterTypeAddValue("status", "archived")
+
+        assert stmt.to_sql(dialects.PostgreSQL()) == (
+            'ALTER TYPE "status" ADD VALUE E\'archived\''
+        )
+
+    def test_add_enum_value_position_postgresql(self):
+        before = ddl.AlterTypeAddValue(
+            "status", "archived", position=("BEFORE", "active")
+        )
+        after = ddl.AlterTypeAddValue(
+            "status", "archived", position=("AFTER", "active")
+        )
+
+        assert before.to_sql(dialects.PostgreSQL()) == (
+            'ALTER TYPE "status" ADD VALUE E\'archived\' BEFORE E\'active\''
+        )
+        assert after.to_sql(dialects.PostgreSQL()) == (
+            'ALTER TYPE "status" ADD VALUE E\'archived\' AFTER E\'active\''
+        )
+
+    def test_rename_enum_value_postgresql(self):
+        stmt = ddl.AlterTypeRenameValue("status", "pending", "waiting")
+
+        assert stmt.to_sql(dialects.PostgreSQL()) == (
+            'ALTER TYPE "status" RENAME VALUE E\'pending\' TO E\'waiting\''
+        )
+
+    def test_unsupported_dialects(self):
+        statements = (
+            ddl.AlterTypeAddValue("status", "archived"),
+            ddl.AlterTypeRenameValue("status", "pending", "waiting"),
+        )
+
+        for dialect in (
+            dialects.DuckDB(),
+            dialects.MySQL(),
+            dialects.MsSQL(),
+            dialects.SQLite(),
+            dialects.Oracle(),
+        ):
+            for stmt in statements:
+                with pytest.raises(WriteSQLError):
+                    stmt.to_sql(dialect)
