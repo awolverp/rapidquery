@@ -379,6 +379,9 @@ pub struct Config {
     /// Features supported for `CREATE INDEX`.
     pub create_index_features: CreateIndexFeatures,
 
+    /// Features supported for `ALTER TYPE`.
+    pub alter_type_features: AlterTypeFeatures,
+
     /// Features supported for `ALTER INDEX`.
     pub alter_index_features: AlterIndexFeatures,
 
@@ -560,6 +563,24 @@ pub struct DropTableFeatures {
 
     /// Whether `RESTRICT` is supported.
     pub restrict: bool,
+}
+
+/// Features supported for `ALTER TYPE`.
+#[rapidquery_macros::define_options]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlterTypeFeatures {
+    /// Syntax for renaming a user-defined type.
+    ///
+    /// - Template: Template-based SQL rename (`{name}`, `{to_name}`).
+    /// - MsSqlSpRename: SQL Server `sp_rename` for user-defined data types.
+    #[define(enum { Unsupported, Template(template::Template<2>), MsSqlSpRename })]
+    pub rename: AlterTypeRenameSyntax,
+
+    /// Whether adding enum values is supported.
+    pub add_value: bool,
+
+    /// Whether renaming enum values is supported.
+    pub rename_value: bool,
 }
 
 /// How `ALTER TABLE` is rendered.

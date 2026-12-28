@@ -32,6 +32,11 @@ const CONFIG: abc::Config = abc::Config {
         include: false,
         index_type: abc::IndexTypePlacement::Unsupported,
     },
+    alter_type_features: abc::AlterTypeFeatures {
+        rename: abc::AlterTypeRenameSyntax::Unsupported,
+        add_value: false,
+        rename_value: false,
+    },
     alter_index_features: abc::AlterIndexFeatures {
         rename: abc::AlterIndexRenameSyntax::Unsupported,
         rebuild: abc::AlterIndexRebuildFeatures {
