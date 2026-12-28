@@ -71,26 +71,16 @@ impl super::PythonRepr for ddl::AlterType {
                 fmt.positional(c.name.python_repr(py)?).positional(c.value.as_str());
 
                 if let Some(position) = &c.position {
-                    let position_fmt = match position {
+                    let position_repr = match position {
                         ddl::AlterTypeValuePosition::Before(value) => {
-                            let mut position_fmt =
-                                rapidquery_internal::repr::ReprFormatter::new_call(
-                                    "AlterTypeValuePositionBefore",
-                                );
-                            position_fmt.positional(value.as_str());
-                            position_fmt
+                            format!("{:?}", ("BEFORE", value.as_str()))
                         }
                         ddl::AlterTypeValuePosition::After(value) => {
-                            let mut position_fmt =
-                                rapidquery_internal::repr::ReprFormatter::new_call(
-                                    "AlterTypeValuePositionAfter",
-                                );
-                            position_fmt.positional(value.as_str());
-                            position_fmt
+                            format!("{:?}", ("AFTER", value.as_str()))
                         }
                     };
 
-                    fmt.keyword("position", position_fmt);
+                    fmt.keyword_raw("position", &position_repr);
                 }
 
                 Ok(fmt)
