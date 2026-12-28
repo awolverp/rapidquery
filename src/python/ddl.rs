@@ -579,6 +579,144 @@ impl PyAlterIndex {
 }
 
 #[pyo3::pymethods]
+impl PyAlterType {
+    #[getter]
+    fn name(&self) -> expr::Expr {
+        expr::Expr::new(self.0.name().clone())
+    }
+
+    /// Render this statement as raw SQL.
+    fn to_sql(
+        &self,
+        dialect: pyo3::Bound<'_, super::dialects::PyDialect>,
+    ) -> error::Result<String> {
+        use crate::traits::write_sql::Buffered;
+
+        Buffered::from_write_sql(dialect.py(), 128, &self.0, dialect.get().as_ref())
+            .map(Buffered::into_string)
+    }
+
+    fn __repr__(slf: pyo3::PyRef<'_, Self>) -> pyo3::PyResult<String> {
+        use crate::traits::PythonRepr;
+
+        let fmt = slf.0.python_repr(slf.py())?;
+        Ok(fmt.into_string())
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterTypeRename {
+    #[new]
+    fn new(
+        name: from_pyobject::IntoIdent,
+        to_name: &str,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        if to_name.is_empty() {
+            return Err(error::Error::value_error("new type name cannot be empty"));
+        }
+
+        Ok(Self::init(ddl::AlterTypeRename {
+            name: name.0,
+            to_name: arcstr::ArcStr::from(to_name),
+        }))
+    }
+
+    #[getter]
+    fn to_name(slf: pyo3::PyRef<'_, Self>) -> String {
+        Self::to_inner(&slf).to_name.to_string()
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterTypeAddValue {
+    #[new]
+    #[pyo3(signature=(name, value, *, position=None))]
+    fn new(
+        name: from_pyobject::IntoIdent,
+        value: &str,
+        position: Option<(String, String)>,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        if value.is_empty() {
+            return Err(error::Error::value_error("enum value cannot be empty"));
+        }
+
+        let position = match position {
+            Some((direction, reference)) => {
+                if reference.is_empty() {
+                    return Err(error::Error::value_error(
+                        "position reference value cannot be empty",
+                    ));
+                }
+
+                match direction.as_str() {
+                    "BEFORE" => {
+                        Some(ddl::AlterTypeValuePosition::Before(arcstr::ArcStr::from(reference)))
+                    }
+                    "AFTER" => {
+                        Some(ddl::AlterTypeValuePosition::After(arcstr::ArcStr::from(reference)))
+                    }
+                    _ => {
+                        return Err(error::Error::value_error(
+                            "position must be 'BEFORE' or 'AFTER'",
+                        ));
+                    }
+                }
+            }
+            None => None,
+        };
+
+        Ok(Self::init(ddl::AlterTypeAddValue {
+            name: name.0,
+            value: arcstr::ArcStr::from(value),
+            position,
+        }))
+    }
+
+    #[getter]
+    fn position(slf: pyo3::PyRef<'_, Self>) -> Option<(&'static str, String)> {
+        Self::to_inner(&slf).position.as_ref().map(|position| match position {
+            ddl::AlterTypeValuePosition::Before(value) => ("BEFORE", value.to_string()),
+            ddl::AlterTypeValuePosition::After(value) => ("AFTER", value.to_string()),
+        })
+    }
+
+    #[getter]
+    fn value(slf: pyo3::PyRef<'_, Self>) -> String {
+        Self::to_inner(&slf).value.to_string()
+    }
+}
+
+#[pyo3::pymethods]
+impl PyAlterTypeRenameValue {
+    #[new]
+    fn new(
+        name: from_pyobject::IntoIdent,
+        old_value: &str,
+        new_value: &str,
+    ) -> error::Result<pyo3::PyClassInitializer<Self>> {
+        if old_value.is_empty() || new_value.is_empty() {
+            return Err(error::Error::value_error("enum values cannot be empty"));
+        }
+
+        Ok(Self::init(ddl::AlterTypeRenameValue {
+            name: name.0,
+            old_value: arcstr::ArcStr::from(old_value),
+            new_value: arcstr::ArcStr::from(new_value),
+        }))
+    }
+
+    #[getter]
+    fn old_value(slf: pyo3::PyRef<'_, Self>) -> String {
+        Self::to_inner(&slf).old_value.to_string()
+    }
+
+    #[getter]
+    fn new_value(slf: pyo3::PyRef<'_, Self>) -> String {
+        Self::to_inner(&slf).new_value.to_string()
+    }
+}
+
+#[pyo3::pymethods]
 impl PyAlterIndexRename {
     #[new]
     fn new(

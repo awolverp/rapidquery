@@ -184,6 +184,14 @@ pub mod ddl_mod {
 
     // Type
     #[pymodule_export]
+    use ddl::PyAlterType;
+    #[pymodule_export]
+    use ddl::PyAlterTypeAddValue;
+    #[pymodule_export]
+    use ddl::PyAlterTypeRename;
+    #[pymodule_export]
+    use ddl::PyAlterTypeRenameValue;
+    #[pymodule_export]
     use ddl::PyCreateType;
     #[pymodule_export]
     use ddl::PyDropType;
